@@ -90,19 +90,7 @@ func (s *VentaService) cargar(ctx context.Context, filtros models.Filtros) model
 		return out
 	}
 
-	filtradas := make([]models.Orden, 0, len(ordenes))
-	for _, orden := range ordenes {
-		if filtros.IDMedico > 0 && orden.IDMedico != filtros.IDMedico {
-			continue
-		}
-		if filtros.Desde != nil && orden.FechaOrden.Before(*filtros.Desde) {
-			continue
-		}
-		if filtros.Hasta != nil && orden.FechaOrden.After(*filtros.Hasta) {
-			continue
-		}
-		filtradas = append(filtradas, orden)
-	}
+	filtradas := filtrarYOrdenarOrdenes(ordenes, filtros)
 
 	// La lista de ventas no incluye los ítems: se piden en paralelo y con un
 	// límite de concurrencia para no saturar al microservicio. Si una orden
@@ -154,6 +142,61 @@ func (s *VentaService) cargar(ctx context.Context, filtros models.Filtros) model
 	out.Ordenes = filtradas
 	out.Disponible = true
 	return out
+}
+
+func (s *VentaService) Health(ctx context.Context) models.ServiceHealth {
+	st, err := s.client.Health(ctx)
+	if err != nil {
+		return models.ServiceHealth{
+			Disponible: false,
+			Status:     "down",
+			Error:      err.Error(),
+		}
+	}
+	return *st
+}
+
+// ListarOrdenes devuelve las cabeceras de órdenes filtradas sin hidratar los ítems individuales.
+func (s *VentaService) ListarOrdenes(ctx context.Context, filtros models.Filtros) ([]models.Orden, error) {
+	var ordenes []models.Orden
+	var err error
+	if filtros.IDMedico > 0 {
+		ordenes, err = s.client.ListarOrdenesPorMedico(ctx, filtros.IDMedico)
+		var upErr *client.UpstreamError
+		if errors.As(err, &upErr) && upErr.StatusCode == http.StatusNotFound {
+			return make([]models.Orden, 0), nil
+		}
+	} else {
+		ordenes, err = s.client.ListarOrdenes(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return filtrarYOrdenarOrdenes(ordenes, filtros), nil
+}
+
+func (s *VentaService) ObtenerOrden(ctx context.Context, id int64) (*models.Orden, error) {
+	return s.client.ObtenerOrden(ctx, id)
+}
+
+func filtrarYOrdenarOrdenes(ordenes []models.Orden, filtros models.Filtros) []models.Orden {
+	filtradas := make([]models.Orden, 0, len(ordenes))
+	for _, orden := range ordenes {
+		if filtros.IDMedico > 0 && orden.IDMedico != filtros.IDMedico {
+			continue
+		}
+		if filtros.Desde != nil && orden.FechaOrden.Before(*filtros.Desde) {
+			continue
+		}
+		if filtros.Hasta != nil && orden.FechaOrden.After(*filtros.Hasta) {
+			continue
+		}
+		filtradas = append(filtradas, orden)
+	}
+	sort.SliceStable(filtradas, func(i, j int) bool {
+		return filtradas[i].FechaOrden.After(filtradas[j].FechaOrden)
+	})
+	return filtradas
 }
 
 func (s *VentaService) OrdenesDeMedico(ctx context.Context, idMedico int64) ([]models.Orden, error) {

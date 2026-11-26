@@ -12,6 +12,9 @@ func Register(mux *http.ServeMux, h *handlers.VentaHandler, authSecret string) {
 	adminOVisitador := middleware.RequireRole("admin", "visitador")
 	soloAdmin := middleware.RequireRole("admin")
 
+	mux.Handle("GET /api/ventas/health", auth(soloAdmin(http.HandlerFunc(h.GetHealth))))
+	mux.Handle("GET /api/ventas/ordenes", auth(soloAdmin(http.HandlerFunc(h.ListOrdenes))))
+	mux.Handle("GET /api/ventas/ordenes/{id}", auth(adminOVisitador(http.HandlerFunc(h.GetOrden))))
 	mux.Handle("GET /api/ventas/analitica", auth(adminOVisitador(http.HandlerFunc(h.GetAnalitica))))
 	mux.Handle("GET /api/ventas/medicos/{id}/ordenes", auth(adminOVisitador(http.HandlerFunc(h.GetMedicoOrdenes))))
 	mux.Handle("GET /api/ventas/medicos/con-ordenes", auth(soloAdmin(http.HandlerFunc(h.GetMedicosConOrdenes))))

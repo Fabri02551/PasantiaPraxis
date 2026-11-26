@@ -21,6 +21,39 @@ func NewVentaHandler(svc *services.VentaService) *VentaHandler {
 	return &VentaHandler{svc: svc}
 }
 
+// GetHealth devuelve el estado del microservicio de ventas sin bloquear con 502 si está caído.
+func (h *VentaHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
+	response.JSON(w, http.StatusOK, h.svc.Health(r.Context()))
+}
+
+func (h *VentaHandler) ListOrdenes(w http.ResponseWriter, r *http.Request) {
+	filtros, err := parseFiltros(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ordenes, err := h.svc.ListarOrdenes(r.Context(), filtros)
+	if err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, ordenes)
+}
+
+func (h *VentaHandler) GetOrden(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.Error(w, http.StatusBadRequest, "id de orden inválido")
+		return
+	}
+	orden, err := h.svc.ObtenerOrden(r.Context(), id)
+	if err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, orden)
+}
+
 // GetAnalitica expone las ventas del microservicio para los gráficos del CRM.
 // Siempre responde 200 cuando la consulta es válida; si ventas no está
 // disponible, `disponible=false` permite que el frontend use su respaldo.

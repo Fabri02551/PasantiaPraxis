@@ -16,6 +16,7 @@ import { AdminDashboard } from './modules/admin/views/Dashboard/Dashboard'
 import { VisitadoresView } from './modules/admin/views/Visitadores/Visitadores'
 import { AdministradoresView } from './modules/admin/views/Administradores/Administradores'
 import { GraficosView } from './modules/admin/views/Graficos/Graficos'
+import { VentasView } from './modules/admin/views/Ventas/Ventas'
 import { LaboratoriosView } from './modules/admin/views/Laboratorios/Laboratorios'
 import { CalendarAdminView } from './modules/admin/views/CalendarAdmin/CalendarAdmin'
 import { InstitucionesView as InstitucionesAdminView } from './modules/admin/views/Instituciones/Instituciones'
@@ -124,6 +125,8 @@ function App() {
     content = <AdministradoresView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-graficos') {
     content = <GraficosView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
+  } else if (view === 'admin-ventas') {
+    content = <VentasView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-calendario') {
     content = <CalendarAdminView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-laboratorios') {

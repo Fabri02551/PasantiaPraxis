@@ -118,6 +118,21 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	return err
 }
 
+func (c *Client) Health(ctx context.Context) (*models.ServiceHealth, error) {
+	var raw struct {
+		Status  string `json:"status"`
+		Service string `json:"service"`
+	}
+	if err := c.get(ctx, "/health", &raw); err != nil {
+		return nil, err
+	}
+	return &models.ServiceHealth{
+		Disponible: raw.Status == "ok",
+		Status:     raw.Status,
+		Service:    raw.Service,
+	}, nil
+}
+
 func (c *Client) ListarOrdenes(ctx context.Context) ([]models.Orden, error) {
 	var ordenes []models.Orden
 	if err := c.get(ctx, "/api/v1/ordenes", &ordenes); err != nil {

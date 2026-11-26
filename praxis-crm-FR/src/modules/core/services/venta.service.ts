@@ -81,6 +81,15 @@ export type SyncStatusBE = {
   is_running: boolean
 }
 
+export type ERPSyncLastResultBE = {
+  inserted?: number
+  updated?: number
+  deleted?: number
+  total?: number
+  pending_mapping?: number
+  auto_mapped_doctors?: number
+}
+
 export type ERPSyncStatusBE = {
   enabled: boolean
   timezone?: string
@@ -92,13 +101,20 @@ export type ERPSyncStatusBE = {
   effective_to_date?: string
   is_running?: boolean
   last_success_at?: string | null
-  last_result?: unknown
+  last_result?: ERPSyncLastResultBE | null
   last_error?: string
   staged_orders?: number
   pending_mapping?: number
   imported_erp_orders?: number
   last_scheduled_run_at?: string | null
   scope_error?: string
+}
+
+export type SalesHealthBE = {
+  disponible: boolean
+  status: string
+  service?: string
+  error?: string
 }
 
 export type ERPStagedOrderBE = {
@@ -174,6 +190,21 @@ export type ERPOrdenesQuery = {
 }
 
 export const ventaService = {
+  health: () =>
+    apiClient.get<SalesHealthBE>('/api/ventas/health'),
+
+  ordenes: (query: VentasQuery = {}) => {
+    const params = new URLSearchParams()
+    if (query.desde) params.set('desde', query.desde)
+    if (query.hasta) params.set('hasta', query.hasta)
+    if (query.idmedico != null) params.set('idmedico', String(query.idmedico))
+    const qs = params.toString()
+    return apiClient.get<VentaBE[]>(`/api/ventas/ordenes${qs ? `?${qs}` : ''}`)
+  },
+
+  ordenDetalle: (id: number) =>
+    apiClient.get<VentaBE>(`/api/ventas/ordenes/${id}`),
+
   /**
    * Órdenes del microservicio de ventas en un rango. El CRM las pide con su
    * API key de solo lectura y las devuelve ya autenticadas para el panel.

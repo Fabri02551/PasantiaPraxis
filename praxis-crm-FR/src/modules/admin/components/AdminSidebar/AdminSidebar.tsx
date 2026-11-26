@@ -4,7 +4,7 @@ import { storage } from '../../../core/lib/storage'
 import { getInitials, avatarStyle } from '../../../core/utils/avatar'
 import './AdminSidebar.css'
 
-export type AdminView = 'admin-dashboard' | 'admin-visitadores' | 'admin-administradores' | 'admin-graficos' | 'admin-calendario' | 'admin-laboratorios' | 'admin-instituciones' | 'admin-medicos' | 'admin-visitas' | 'admin-especialidades' | 'admin-comentarios' | 'admin-notificaciones' | 'admin-perfil' | 'admin-cartera' | 'admin-reportes'
+export type AdminView = 'admin-dashboard' | 'admin-visitadores' | 'admin-administradores' | 'admin-graficos' | 'admin-ventas' | 'admin-calendario' | 'admin-laboratorios' | 'admin-instituciones' | 'admin-medicos' | 'admin-visitas' | 'admin-especialidades' | 'admin-comentarios' | 'admin-notificaciones' | 'admin-perfil' | 'admin-cartera' | 'admin-reportes'
 
 interface Props {
   currentView: AdminView
@@ -76,6 +76,11 @@ export const AdminSidebar: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 20V10M12 20V4M6 20v-6" /></svg>
           <span className="admin-nav-text">Gráficos</span>
           {isActive('admin-graficos') && <span className="admin-active-bar" />}
+        </button>
+        <button className={`admin-nav-item ${isActive('admin-ventas') ? 'active' : ''}`} onClick={() => go('admin-ventas')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+          <span className="admin-nav-text">Ventas</span>
+          {isActive('admin-ventas') && <span className="admin-active-bar" />}
         </button>
         <button className={`admin-nav-item ${isActive('admin-calendario') ? 'active' : ''}`} onClick={() => go('admin-calendario')}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>

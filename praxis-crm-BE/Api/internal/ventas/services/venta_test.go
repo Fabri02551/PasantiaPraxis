@@ -127,3 +127,44 @@ func TestAdminEndpointsRequierenAdminKeyYAceptan202(t *testing.T) {
 		t.Fatalf("mapeo falló: msg=%+v err=%v", mapMsg, err)
 	}
 }
+
+func TestHealthYListarOrdenes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/health":
+			_, _ = w.Write([]byte(`{"status":"ok","service":"praxis-sales-be"}`))
+		case "/api/v1/ordenes":
+			_ = json.NewEncoder(w).Encode([]models.Orden{
+				{IDOrden: 1, FechaOrden: time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC), MontoTotal: 50},
+				{IDOrden: 2, FechaOrden: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC), MontoTotal: 120},
+			})
+		case "/api/v1/ordenes/2":
+			_ = json.NewEncoder(w).Encode(models.Orden{
+				IDOrden:    2,
+				MontoTotal: 120,
+				Items:      []models.OrderItem{{IDItem: 9, Descripcion: "Perfil", MontoItem: 120}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := NewVentaService(client.New(srv.URL, "read-key", 2*time.Second))
+	h := svc.Health(context.Background())
+	if !h.Disponible || h.Service != "praxis-sales-be" {
+		t.Fatalf("health inesperado: %+v", h)
+	}
+
+	desde := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	ordenes, err := svc.ListarOrdenes(context.Background(), models.Filtros{Desde: &desde})
+	if err != nil || len(ordenes) != 1 || ordenes[0].IDOrden != 2 {
+		t.Fatalf("ListarOrdenes inesperado: len=%d err=%v", len(ordenes), err)
+	}
+
+	det, err := svc.ObtenerOrden(context.Background(), 2)
+	if err != nil || len(det.Items) != 1 {
+		t.Fatalf("ObtenerOrden inesperado: det=%+v err=%v", det, err)
+	}
+}

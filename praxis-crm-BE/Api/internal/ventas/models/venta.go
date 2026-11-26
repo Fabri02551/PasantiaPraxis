@@ -166,6 +166,14 @@ type MessageResponse struct {
 	Message string `json:"message"`
 }
 
+// ServiceHealth refleja el estado de salud del microservicio de ventas (/health).
+type ServiceHealth struct {
+	Disponible bool   `json:"disponible"`
+	Status     string `json:"status"`
+	Service    string `json:"service,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
 // Filtros acota la consulta al rango y médico que pide el panel.
 type Filtros struct {
 	Desde    *time.Time
