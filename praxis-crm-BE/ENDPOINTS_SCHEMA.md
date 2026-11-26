@@ -372,6 +372,27 @@ await visitadorService.list() // ya lleva Authorization
 - **DB init:** `docker/init.sql:1` (ciudad, persona, especialidad, laboratorio, medico, accion, visitador, users)
 - **Frontend env:** `.env` raíz `VITE_API_URL`, `vite.config.ts:7` proxy, `nginx.conf:7` `proxy_pass praxis-api:8080`
 - **Frontend auth:** `src/modules/auth/services/auth.service.ts:1`, `src/modules/core/lib/storage.ts:1`, `src/modules/auth/views/Login/Login.tsx:21`
-- **Frontend services CRUD:** `src/modules/core/services/{ciudad,especialidad,persona,medico,accion,visitador,institucion,visita}.service.ts`
+- **Frontend services CRUD:** `src/modules/core/services/{ciudad,especialidad,persona,medico,accion,visitador,institucion,visita,venta}.service.ts`
+
+---
+
+## 16. Módulo VENTAS / Proxy Microservicio (`Api/internal/ventas/routes/routes.go`)
+
+> **Microservicio upstream (`SALES_API_URL`):** `http://66.94.121.233:8081` (`X-API-Key` vía `SALES_API_KEY` para lectura y `SALES_ADMIN_API_KEY` opcional para acciones admin ERP/sync).
+
+| Método | Ruta CRM | Permiso CRM | Endpoint Microservicio |
+|---|---|---|---|
+| `GET` | `/api/ventas/analitica` | admin o visitador | `GET /api/v1/ordenes` (o `GET /api/v1/medicos/{id}/ordenes` si `idmedico`) + `GET /api/v1/ordenes/{id}` |
+| `GET` | `/api/ventas/medicos/{id}/ordenes` | admin o visitador | `GET /api/v1/medicos/{id}/ordenes` |
+| `GET` | `/api/ventas/medicos/con-ordenes` | admin | `GET /api/v1/medicos/con-ordenes` |
+| `GET` | `/api/ventas/sync/status` | admin | `GET /api/v1/sync/status` |
+| `POST` | `/api/ventas/sync/all` | admin (`SALES_ADMIN_API_KEY`) | `POST /api/v1/sync/all` |
+| `GET` | `/api/ventas/sync/erp/status` | admin | `GET /api/v1/sync/erp/status` |
+| `POST` | `/api/ventas/sync/erp/ordenes` | admin (`SALES_ADMIN_API_KEY`) | `POST /api/v1/sync/erp/ordenes` |
+| `GET` | `/api/ventas/sync/erp/ordenes` | admin (`include_payload=true` requiere `SALES_ADMIN_API_KEY`) | `GET /api/v1/sync/erp/ordenes` |
+| `GET` | `/api/ventas/sync/erp/medicos/pendientes` | admin | `GET /api/v1/sync/erp/medicos/pendientes` |
+| `GET` | `/api/ventas/sync/erp/medicos/auto-mapeo` | admin | `GET /api/v1/sync/erp/medicos/auto-mapeo` |
+| `POST` | `/api/ventas/sync/erp/medicos/auto-mapeo` | admin (`SALES_ADMIN_API_KEY`) | `POST /api/v1/sync/erp/medicos/auto-mapeo` |
+| `PUT` | `/api/ventas/sync/erp/medicos/{erp_id}/mapeo` | admin (`SALES_ADMIN_API_KEY`) | `PUT /api/v1/sync/erp/medicos/{erp_id}/mapeo` |
 
 > Para hacer CRUD en el frontend, jalá **exactamente** los atributos listados en `Create*Request` / `Update*Request` de cada `models/*.go` — el FE ya tiene wrappers listos en `core/services/` con fallback mock donde el BE no trae nombres (ver `Medicos.tsx:30` y `Visitadores.tsx:55`).

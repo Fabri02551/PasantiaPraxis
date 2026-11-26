@@ -203,6 +203,37 @@ func (r *VisitaRepository) GetLaboratorios(ctx context.Context, visitaID int) ([
 	return labs, nil
 }
 
+// GetLaboratoriosResumen devuelve todos los estudios de las visitas ya
+// registradas en una sola consulta. Las visitas programadas (por_visitar) no
+// se incluyen: todavía no generan venta ni ingreso.
+func (r *VisitaRepository) GetLaboratoriosResumen(ctx context.Context) ([]models.VisitaLaboratorioResumen, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT v.id, v.fecha_visita, v.id_medico, v.id_visitador,
+		        vl.laboratorio_id, l.nombre, l.area, vl.costo, vl.cantidad
+		 FROM visita_laboratorio vl
+		 JOIN visita v ON v.id = vl.visita_id
+		 JOIN laboratorio l ON l.id = vl.laboratorio_id
+		 WHERE v.registrada = true
+		 ORDER BY v.fecha_visita DESC NULLS LAST, l.nombre`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.VisitaLaboratorioResumen, 0)
+	for rows.Next() {
+		var x models.VisitaLaboratorioResumen
+		if err := rows.Scan(
+			&x.VisitaID, &x.FechaVisita, &x.IDMedico, &x.IDVisitador,
+			&x.LaboratorioID, &x.Nombre, &x.Area, &x.Costo, &x.Cantidad,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
 // AddLaboratorios agrega o actualiza estudios (con cantidad) a una visita,
 // calculando el precio unitario según la ciudad del médico (o de la institución)
 // y su comisión si es particular, y actualiza el ingreso.

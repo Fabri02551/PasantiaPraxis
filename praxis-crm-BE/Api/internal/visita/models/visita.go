@@ -92,6 +92,22 @@ type VisitaLaboratorio struct {
 	Cantidad      int     `json:"cantidad"`
 }
 
+// VisitaLaboratorioResumen es la vista plana de todos los estudios solicitados
+// en visitas ya realizadas. Sirve para alimentar las estadísticas del panel
+// (top de exámenes, ingresos por médico/visitador, ventas) sin obligar al
+// frontend a pedir /laboratorios visita por visita.
+type VisitaLaboratorioResumen struct {
+	VisitaID      int        `json:"visita_id"`
+	FechaVisita   *time.Time `json:"fecha_visita,omitempty"`
+	IDMedico      *int       `json:"id_medico,omitempty"`
+	IDVisitador   int        `json:"id_visitador"`
+	LaboratorioID int        `json:"laboratorio_id"`
+	Nombre        string     `json:"nombre"`
+	Area          string     `json:"area"`
+	Costo         float64    `json:"costo"`
+	Cantidad      int        `json:"cantidad"`
+}
+
 // AddLaboratorioItem estudio con la cantidad solicitada en la cotización.
 type AddLaboratorioItem struct {
 	LaboratorioID int `json:"laboratorio_id"`

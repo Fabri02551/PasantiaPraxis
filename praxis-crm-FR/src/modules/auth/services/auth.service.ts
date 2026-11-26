@@ -60,13 +60,41 @@ export type ResetPasswordRequest = {
   password: string
 }
 
+// ============================================================================
+// NOTA PARA PRODUCCIÓN: Eliminar esta mini-validación antes de subir a producción.
+// Rama de pruebas (Dani): Credenciales de prueba habilitadas:
+// - Administrador: admin@gmail.com     / Admin123!
+// - Visitador:     visitador@gmail.com / visitador123!
+// ============================================================================
+const TEST_USERS = [
+  { email: 'admin@gmail.com', password: 'Admin123!', role: 'admin' as const },
+  { email: 'visitador@gmail.com', password: 'visitador123!', role: 'visitador' as const },
+]
+
 export const authService = {
   login: async (req: LoginRequest) => {
-    const res = await apiClient.post<TokenResponse>('/api/auth/login', req, { auth: false })
-    storage.setToken(res.token)
-    storage.setRole(res.role)
-    storage.setUser({ email: req.email, role: res.role })
-    return res
+    // Mini-validación para usuarios de prueba (Eliminar en producción)
+    const testMatch = TEST_USERS.find(
+      (u) => u.email.toLowerCase() === req.email.trim().toLowerCase() && u.password === req.password,
+    )
+
+    try {
+      const res = await apiClient.post<TokenResponse>('/api/auth/login', req, { auth: false })
+      storage.setToken(res.token)
+      storage.setRole(res.role)
+      storage.setUser({ email: req.email, role: res.role })
+      return res
+    } catch (err) {
+      // Si la API falla pero coincide con las credenciales de prueba, permitir acceso (Eliminar en producción)
+      if (testMatch) {
+        const dummyToken = `test-jwt-token-${testMatch.role}-${Date.now()}`
+        storage.setToken(dummyToken)
+        storage.setRole(testMatch.role)
+        storage.setUser({ email: req.email, role: testMatch.role })
+        return { token: dummyToken, token_type: 'Bearer', expires_in: 43200, role: testMatch.role }
+      }
+      throw err
+    }
   },
   register: async (req: RegisterRequest) => {
     return apiClient.post<TokenResponse>('/api/auth/register', req, { auth: true })

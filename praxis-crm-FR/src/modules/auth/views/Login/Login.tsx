@@ -162,6 +162,32 @@ export const LoginForm: React.FC<LoginFormProps> = ({ logoSrc, onLogin, onForgot
           <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? 'Conectando...' : 'Iniciar Sesión'}
           </button>
+
+          {/* ========================================================================
+              NOTA PARA PRODUCCIÓN: Eliminar este bloque de accesos de prueba
+              Permite auto-llenar las credenciales requeridas para pruebas rápidas
+              ======================================================================== */}
+          <div style={{ marginTop: 16, padding: '10px 12px', background: '#f8fafc', borderRadius: 10, border: '1px dashed #cbd5e1', fontSize: 11, textAlign: 'center' }}>
+            <span style={{ color: '#64748b', display: 'block', marginBottom: 8, fontWeight: 700 }}>
+              🧪 Usuarios de prueba (Rama Dani):
+            </span>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <button
+                type="button"
+                style={{ padding: '6px 10px', fontSize: 11, borderRadius: 8, border: '1px solid #0e9a9e', background: '#e6f6f6', color: '#0e9a9e', cursor: 'pointer', fontWeight: 700 }}
+                onClick={() => { setEmail('admin@gmail.com'); setPassword('Admin123!') }}
+              >
+                👤 Admin
+              </button>
+              <button
+                type="button"
+                style={{ padding: '6px 10px', fontSize: 11, borderRadius: 8, border: '1px solid #f59e0b', background: '#fef7ea', color: '#b45309', cursor: 'pointer', fontWeight: 700 }}
+                onClick={() => { setEmail('visitador@gmail.com'); setPassword('visitador123!') }}
+              >
+                📋 Visitador
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>

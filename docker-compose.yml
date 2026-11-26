@@ -90,6 +90,14 @@ services:
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-ssl}
       APP_URL: ${APP_URL:-}
+      # Microservicio de ventas: la API CRM hace de proxy autenticado, el
+      # navegador nunca ve estos valores.
+      SALES_API_URL: ${SALES_API_URL:-http://66.94.121.233:8081}
+      SALES_API_KEY: ${SALES_API_KEY:-sales-read-secret-key}
+      SALES_ADMIN_API_KEY: ${SALES_ADMIN_API_KEY:-}
+      SALES_API_TIMEOUT_SECONDS: ${SALES_API_TIMEOUT_SECONDS:-10}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

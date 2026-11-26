@@ -1,84 +1,267 @@
-.graficos-intro { margin-bottom: 10px; }
-.graficos-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1B2A4E;
-  margin: 0;
-  letter-spacing: 0.3px;
+.graf-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
 }
-.graficos-sub {
+
+.graf-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1B2A4E;
+  letter-spacing: 0.2px;
+}
+
+.graf-sub {
+  margin: 4px 0 0;
   font-size: 11.5px;
   color: #7e8aa6;
-  margin: 4px 0 0;
 }
-.graficos-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 14px;
+
+.graf-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e9f8f6;
+  color: #0e7c74;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.graficos-card {
+
+.graf-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0e9a9e;
+}
+
+.graf-card {
   background: #fff;
   border: 1px solid #e8ecf1;
   border-radius: 12px;
   padding: 16px;
-  min-height: 180px;
+  min-width: 0;
 }
-.graficos-card-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #1B2A4E;
-  margin: 0 0 14px;
-}
-.graficos-bars { display: flex; flex-direction: column; gap: 12px; }
-.graficos-bar-row { display: grid; grid-template-columns: 96px 1fr 36px; align-items: center; gap: 10px; }
-.graficos-bar-name { font-size: 11px; color: #1B2A4E; font-weight: 500; }
-.graficos-bar-track { height: 10px; background: #f1f4f8; border-radius: 6px; overflow: hidden; }
-.graficos-bar-fill { height: 100%; border-radius: 6px; transition: width 0.3s; }
-.graficos-bar-pct { font-size: 11px; font-weight: 600; color: #1B2A4E; text-align: right; }
 
-.graficos-line-wrap { display: flex; flex-direction: column; gap: 6px; }
-.graficos-line-svg { width: 100%; height: 130px; }
-.graficos-line-labels { display: grid; grid-template-columns: repeat(4,1fr); font-size: 10px; color: #8a9ab5; text-align: center; padding: 0 10px 0 20px; }
-
-.graficos-card-sub {
-  font-size: 10.5px;
-  color: #7e8aa6;
-  margin: -8px 0 12px;
+.graf-error {
+  color: #b42318;
+  background: #fdecea;
+  border-color: #fecaca;
+  font-size: 12px;
+  font-weight: 600;
 }
-.graficos-kpi-inline {
-  margin-left: 8px;
-  font-weight: 700;
-  color: #7c3aed;
-}
-.graficos-empty-text { font-size: 12px; color: #6b7a99; margin: 8px 0; }
 
-.graficos-legend {
+.graf-card-head {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  gap: 8px 14px;
-  padding-top: 4px;
+  margin-bottom: 12px;
 }
-.graficos-legend-item {
+
+.graf-card-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1B2A4E;
+}
+
+.graf-card-sub {
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  color: #8a9ab5;
+  line-height: 1.4;
+}
+
+.graf-card-head + .chart-donut-wrap,
+.graf-card-head + .chart-block { margin-top: 2px; }
+
+.graf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.graf-year,
+.graf-select {
+  height: 32px;
+  max-width: 220px;
+  border: 1px solid #e8ecf1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1B2A4E;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 9px;
+  outline: none;
+}
+
+.graf-year:focus,
+.graf-select:focus {
+  border-color: #2d9c9c;
+  box-shadow: 0 0 0 3px rgba(45, 156, 156, 0.1);
+}
+
+.graf-select--full {
+  width: 100%;
+  max-width: none;
+  margin-bottom: 13px;
+}
+
+.graf-month {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 10px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 4px 0 9px;
+  border: 1px solid #e8ecf1;
+  border-radius: 8px;
+  background: #fff;
+  color: #2d9c9c;
+  white-space: nowrap;
+}
+
+.graf-month select {
+  height: 30px;
+  max-width: 165px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #1B2A4E;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.graf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin-top: 3px;
+}
+
+.graf-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.graf-section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
   color: #1B2A4E;
 }
-.graficos-legend-item i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+
+.graf-section-sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #7e8aa6;
 }
 
-.graficos-card--wide { grid-column: 1 / -1; min-height: 0; }
-.graficos-totales { display: flex; flex-direction: column; gap: 10px; }
-.graficos-total-row { display: flex; align-items: center; gap: 10px; }
+.graf-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 
-@media (max-width: 640px) {
-  .graficos-grid { grid-template-columns: 1fr; }
-  .graficos-card { padding: 12px; min-height: 0; }
-  .graficos-bar-row { grid-template-columns: 72px 1fr 30px; gap: 8px; }
-  .graficos-line-labels { grid-template-columns: repeat(2,1fr); gap: 4px; }
+.graf-topcards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.graf-topcard {
+  background: #fff;
+  border: 1px solid #e8ecf1;
+  border-radius: 12px;
+  padding: 15px 17px;
+  min-width: 0;
+}
+
+.graf-topcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.graf-topcard-head > span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8a9ab5;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.graf-topcard-figure {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0e9a9e;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.graf-topcard-figure--teal { color: #0e9a9e; }
+
+.graf-topcard h3 {
+  margin: 7px 0 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: #1B2A4E;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graf-topcard p {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #7e8aa6;
+}
+
+.graf-topcard-meta {
+  display: block;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #f1f4f8;
+  font-size: 10px;
+  color: #4b5b78;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.graf-note {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid #f1f4f8;
+  font-size: 10px;
+  color: #8a9ab5;
+  font-weight: 600;
+}
+
+@media (max-width: 1080px) {
+  .graf-grid,
+  .graf-topcards { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 720px) {
+  .graf-head { flex-direction: column; }
+  .graf-live { align-self: flex-start; }
+  .graf-card { padding: 13px; }
+  .graf-section-head { align-items: flex-start; flex-direction: column; }
+  .graf-filters { width: 100%; }
+  .graf-filters .graf-select,
+  .graf-filters .graf-month { flex: 1 1 150px; max-width: none; }
+  .graf-topcard h3 { font-size: 18px; white-space: normal; }
 }

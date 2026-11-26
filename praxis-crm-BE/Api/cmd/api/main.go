@@ -46,14 +46,18 @@ import (
 	personarepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/repository"
 	personaroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/routes"
 	personasvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/services"
-	vhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/handlers"
-	vrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/repository"
-	vroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/routes"
-	vsvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/services"
+	ventasclient "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/client"
+	ventashandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/handlers"
+	ventasroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/routes"
+	ventassvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/services"
 	visitalhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/handlers"
 	visitalrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/repository"
 	visitaroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/routes"
 	visitasvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/services"
+	vhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/handlers"
+	vrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/repository"
+	vroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/routes"
+	vsvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/services"
 )
 
 func main() {
@@ -143,13 +147,23 @@ func main() {
 	visitaHandler := visitalhandlers.NewVisitaHandler(visitaSvc)
 	visitaroutes.Register(mux, visitaHandler, cfg.JWTSecret)
 
+	// Ventas module: proxy autenticado hacia praxis-sales-BE. Si el
+	// microservicio no está disponible, el endpoint responde con
+	// disponible=false y las vistas usan su respaldo local.
+	ventasClient := ventasclient.NewWithAdminKey(cfg.SalesAPIURL, cfg.SalesAPIKey, cfg.SalesAdminAPIKey, cfg.SalesAPITimeout)
+	ventasSvc := ventassvc.NewVentaService(ventasClient)
+	ventasHandler := ventashandlers.NewVentaHandler(ventasSvc)
+	ventasroutes.Register(mux, ventasHandler, cfg.JWTSecret)
+
 	handler := middleware.CORS(mux)
 
 	srv := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      handler,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		Addr:        ":" + cfg.Port,
+		Handler:     handler,
+		ReadTimeout: 10 * time.Second,
+		// El proxy de ventas consulta cabeceras + ítems al microservicio; dar
+		// margen para que un lote grande no corte la respuesta.
+		WriteTimeout: 30 * time.Second,
 	}
 
 	go func() {

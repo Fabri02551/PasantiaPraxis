@@ -41,13 +41,32 @@ export type VisitaBE = {
   observacion?: unknown
   satisfaccion?: number
   duracion?: number
-  ingreso?: number
+  /** DECIMAL de PostgreSQL: el backend lo serializa como string. */
+  ingreso?: number | string
+  /** Columna presente en algunas instalaciones (conteo de papeletas). */
+  papeleta?: number
   registrada?: boolean
   estado?: string // 'por_visitar' | 'realizada'
   extraordinaria?: boolean
 }
 
 export type VisitaLaboratorioBE = {
+  laboratorio_id: number
+  nombre: string
+  area: string
+  costo: number
+  cantidad: number
+}
+
+/**
+ * Fila plana de `visita_laboratorio` unida a su visita. La usa el panel para
+ * calcular ingresos, top de exámenes y ventas sin N peticiones.
+ */
+export type VisitaLaboratorioResumenBE = {
+  visita_id: number
+  fecha_visita?: string | null
+  id_medico?: number | null
+  id_visitador: number
   laboratorio_id: number
   nombre: string
   area: string
@@ -87,6 +106,9 @@ export const visitaService = {
     apiClient.post<VisitaBE>(`/api/visitas/${id}/registrar`, payload),
   // Estudios de la cotización (GET/POST/DELETE, admin o visitador).
   getLaboratorios: (id: number) => apiClient.get<VisitaLaboratorioBE[]>(`/api/visitas/${id}/laboratorios`),
+  // Todos los estudios de visitas realizadas, en una sola consulta.
+  getLaboratoriosResumen: () =>
+    apiClient.get<VisitaLaboratorioResumenBE[]>('/api/visitas/laboratorios/resumen'),
   addLaboratorios: (id: number, items: AddLaboratorioPayload[]) =>
     apiClient.post<VisitaLaboratorioBE[]>(`/api/visitas/${id}/laboratorios`, { laboratorios: items }),
   removeLaboratorio: (id: number, labId: number) =>

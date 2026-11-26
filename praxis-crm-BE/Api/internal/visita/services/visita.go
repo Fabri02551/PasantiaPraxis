@@ -76,6 +76,10 @@ func (s *VisitaService) GetLaboratorios(ctx context.Context, visitaID int) ([]mo
 	return s.repo.GetLaboratorios(ctx, visitaID)
 }
 
+func (s *VisitaService) GetLaboratoriosResumen(ctx context.Context) ([]models.VisitaLaboratorioResumen, error) {
+	return s.repo.GetLaboratoriosResumen(ctx)
+}
+
 func (s *VisitaService) AddLaboratorios(ctx context.Context, visitaID int, req models.AddLaboratoriosRequest) ([]models.VisitaLaboratorio, error) {
 	return s.repo.AddLaboratorios(ctx, visitaID, req.Laboratorios)
 }

@@ -4,7 +4,7 @@ import { storage } from '../../../core/lib/storage'
 import { getInitials, avatarStyle } from '../../../core/utils/avatar'
 import './AdminSidebar.css'
 
-export type AdminView = 'admin-dashboard' | 'admin-visitadores' | 'admin-administradores' | 'admin-graficos' | 'admin-calendario' | 'admin-laboratorios' | 'admin-instituciones' | 'admin-medicos' | 'admin-especialidades' | 'admin-comentarios' | 'admin-notificaciones' | 'admin-perfil' | 'admin-cartera' | 'admin-reportes'
+export type AdminView = 'admin-dashboard' | 'admin-visitadores' | 'admin-administradores' | 'admin-graficos' | 'admin-calendario' | 'admin-laboratorios' | 'admin-instituciones' | 'admin-medicos' | 'admin-visitas' | 'admin-especialidades' | 'admin-comentarios' | 'admin-notificaciones' | 'admin-perfil' | 'admin-cartera' | 'admin-reportes'
 
 interface Props {
   currentView: AdminView
@@ -96,6 +96,11 @@ export const AdminSidebar: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><path d="M20 8l-2 2 2 2M22 12h-4" /></svg>
           <span className="admin-nav-text">Médicos</span>
           {isActive('admin-medicos') && <span className="admin-active-bar" />}
+        </button>
+        <button className={`admin-nav-item ${isActive('admin-visitas') ? 'active' : ''}`} onClick={() => go('admin-visitas')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M9 3h6l1 3h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3l1-3z" /><path d="M8 12h8M8 16h5" /></svg>
+          <span className="admin-nav-text">Registros</span>
+          {isActive('admin-visitas') && <span className="admin-active-bar" />}
         </button>
         <button className={`admin-nav-item ${isActive('admin-cartera') ? 'active' : ''}`} onClick={() => go('admin-cartera')}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="7" width="20" height="15" rx="2" /><path d="M16 11a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2" /><path d="M2 12h16" /></svg>
