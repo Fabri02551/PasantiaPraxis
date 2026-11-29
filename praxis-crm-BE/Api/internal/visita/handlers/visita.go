@@ -87,6 +87,60 @@ func (h *VisitaHandler) Create(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusCreated, visita)
 }
 
+// CreateBulk: inserta masivamente las visitas proyectadas por el Planificador Anual.
+func (h *VisitaHandler) CreateBulk(w http.ResponseWriter, r *http.Request) {
+	var req models.BulkCreateVisitaRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "json inválido")
+		return
+	}
+
+	role, _ := r.Context().Value(middleware.RoleKey).(string)
+	if role == "visitador" {
+		pid := middleware.UserPersonaID(r.Context())
+		if pid == nil {
+			response.Error(w, http.StatusUnauthorized, "token sin persona_id")
+			return
+		}
+		req.IDVisitador = *pid
+	}
+
+	if req.IDVisitador <= 0 {
+		response.Error(w, http.StatusBadRequest, "id_visitador es requerido")
+		return
+	}
+	if len(req.Visitas) == 0 {
+		response.Error(w, http.StatusBadRequest, "visitas no puede estar vacío")
+		return
+	}
+	if len(req.Visitas) > 15000 {
+		response.Error(w, http.StatusBadRequest, "el lote supera el máximo permitido de 15000 visitas")
+		return
+	}
+
+	for i, it := range req.Visitas {
+		if it.IDMedico <= 0 {
+			response.Error(w, http.StatusBadRequest, "id_medico inválido en visita #"+strconv.Itoa(i+1))
+			return
+		}
+		if it.FechaVisitaTentativa.IsZero() {
+			response.Error(w, http.StatusBadRequest, "fecha_visita_tentativa es requerida en visita #"+strconv.Itoa(i+1))
+			return
+		}
+		if (it.DestinoLatitud == nil) != (it.DestinoLongitud == nil) {
+			response.Error(w, http.StatusBadRequest, "destino_latitud y destino_longitud deben ir juntas en visita #"+strconv.Itoa(i+1))
+			return
+		}
+	}
+
+	res, err := h.svc.CreateBulk(r.Context(), req)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusCreated, res)
+}
+
 func (h *VisitaHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {

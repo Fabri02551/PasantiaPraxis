@@ -5,7 +5,7 @@ import { cuentaVencidas } from '../../hooks/useNotificaciones'
 import type { VisitaACompletar } from '../CompletarVisita/CompletarVisita'
 import './Calendar.css'
 
-type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
+type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'planificador-anual' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
 
 interface Props {
   onNavigate: (view: View) => void
@@ -34,6 +34,14 @@ function monthGrid(year: number, month: number) {
 }
 
 function estadoInfo(v: VisitaResuelta) {
+  if (v.pendienteSync) {
+    return {
+      label: 'Pendiente de subir',
+      bg: '#fff7ed',
+      color: '#9a3412',
+      border: '#fdba74',
+    }
+  }
   const realizada = v.registrada || v.estado === 'realizada'
   return {
     label: realizada ? 'Realizada' : 'Por visitar',

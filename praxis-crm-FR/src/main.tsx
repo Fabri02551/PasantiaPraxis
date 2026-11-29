@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Capacitor } from '@capacitor/core'
 import { CapacitorUpdater } from '@capgo/capacitor-updater'
 import { App as CapacitorApp } from '@capacitor/app'
 import './index.css'
@@ -23,6 +24,12 @@ CapacitorApp.addListener('appUrlOpen', ({ url }) => {
     // URL inválida: se ignora y queda la vista normal.
   }
 })
+
+if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+  })
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

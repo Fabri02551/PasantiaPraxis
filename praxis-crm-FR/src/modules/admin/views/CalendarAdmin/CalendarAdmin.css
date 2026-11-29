@@ -84,42 +84,39 @@
 }
 
 .cal-admin-cell {
-  min-height: 88px;
+  min-height: 64px;
   border: 1px solid #eef1f5;
   border-radius: 8px;
   background: #fff;
-  padding: 6px;
-  text-align: left;
+  padding: 8px;
+  text-align: center;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   position: relative;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.cal-admin-cell:hover { border-color: #cbd5e1; }
+.cal-admin-cell:hover { border-color: #cbd5e1; background: #f8fafc; }
 .cal-admin-cell--muted { background: #fcfcfd; border-color: #f1f4f8; cursor: default; }
-.cal-admin-cell--selected { border-color: #2d9c9c; background: #f0fdfa; box-shadow: 0 0 0 1px #2d9c9c inset; }
+.cal-admin-cell--has-visits { background: #fffdf7; border-color: #f4e2b8; }
+.cal-admin-cell--selected { border-color: #2d9c9c; background: #f0fdfa; box-shadow: 0 0 0 1.5px #2d9c9c inset; }
 
-.cal-admin-daynum { font-size: 11px; font-weight: 700; color: #1B2A4E; }
+.cal-admin-daynum { font-size: 13px; font-weight: 700; color: #1B2A4E; line-height: 1; }
+.cal-admin-cell--selected .cal-admin-daynum { color: #0f766e; font-weight: 800; }
 
-.cal-admin-pills { display: flex; flex-direction: column; gap: 3px; }
-.cal-admin-pill {
-  font-size: 9px;
-  font-weight: 600;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: #fef3c7;
-  color: #92400e;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border: none;
-  cursor: pointer;
-  text-align: left;
+.cal-admin-day-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #F9B233;
 }
-.cal-admin-pill:nth-child(2) { background: #cde8f0; color: #0e7490; }
-.cal-admin-more { font-size: 9px; color: #7e8aa6; font-weight: 600; }
+.cal-admin-day-dot--done {
+  background: #0e9a6b;
+}
 
 /* Right detail */
 .cal-detail-card {
@@ -128,6 +125,9 @@
   border-radius: 12px;
   padding: 14px;
   min-height: 400px;
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 70px;
 }
@@ -136,7 +136,7 @@
 .cal-detail-date { font-size: 11px; color: #2d9c9c; font-weight: 600; margin: 4px 0 12px; text-transform: capitalize; }
 .cal-detail-empty { font-size: 12px; color: #7e8aa6; text-align: center; padding: 24px 0; }
 
-.cal-detail-list { display: flex; flex-direction: column; gap: 10px; }
+.cal-detail-list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px; }
 
 .cal-detail-item {
   width: 100%;

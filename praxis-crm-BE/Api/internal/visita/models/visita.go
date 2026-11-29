@@ -45,7 +45,38 @@ type CreateVisitaRequest struct {
 	// Ubicación del destino elegida al planificar (id dentro del array de
 	// ubicaciones de médico o institución). Opcional: se puede confirmar o
 	// corregir al completar la visita.
-	UbicacionDestinoID *string `json:"ubicacion_destino_id,omitempty"`
+	UbicacionDestinoID *string  `json:"ubicacion_destino_id,omitempty"`
+	DestinoDireccion   *string  `json:"destino_direccion,omitempty"`
+	DestinoLatitud     *float64 `json:"destino_latitud,omitempty"`
+	DestinoLongitud    *float64 `json:"destino_longitud,omitempty"`
+}
+
+// BulkVisitaItem representa una visita proyectada por el Planificador Anual
+// con el snapshot inmutable de la dirección elegida del médico.
+type BulkVisitaItem struct {
+	IDMedico             int       `json:"id_medico"`
+	InstitucionID        *int      `json:"institucion_id,omitempty"`
+	FechaVisitaTentativa time.Time `json:"fecha_visita_tentativa"`
+	UbicacionDestinoID   *string   `json:"ubicacion_destino_id,omitempty"`
+	DestinoDireccion     *string   `json:"destino_direccion,omitempty"`
+	DestinoLatitud       *float64  `json:"destino_latitud,omitempty"`
+	DestinoLongitud      *float64  `json:"destino_longitud,omitempty"`
+}
+
+// BulkCreateVisitaRequest inserta masivamente las visitas proyectadas para un
+// visitador en una única transacción.
+type BulkCreateVisitaRequest struct {
+	IDVisitador          int              `json:"id_visitador"`
+	ReemplazarPendientes bool             `json:"reemplazar_pendientes,omitempty"`
+	FechaDesde           *time.Time       `json:"fecha_desde,omitempty"`
+	FechaHasta           *time.Time       `json:"fecha_hasta,omitempty"`
+	Visitas              []BulkVisitaItem `json:"visitas"`
+}
+
+type BulkCreateVisitaResponse struct {
+	Insertadas  int `json:"insertadas"`
+	Eliminadas  int `json:"eliminadas"`
+	IDVisitador int `json:"id_visitador"`
 }
 
 type UpdateVisitaRequest struct {

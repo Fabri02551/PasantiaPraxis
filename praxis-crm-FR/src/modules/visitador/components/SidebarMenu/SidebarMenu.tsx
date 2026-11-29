@@ -3,7 +3,8 @@ import { authService, type CurrentUser } from '../../../auth/services/auth.servi
 import { getInitials, avatarStyle } from '../../../core/utils/avatar'
 import './SidebarMenu.css'
 
-type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
+export type VisitadorView = 'home' | 'registro' | 'calendario' | 'planificador' | 'planificador-anual' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
+type View = VisitadorView
 
 interface SidebarMenuProps {
   open: boolean
@@ -144,6 +145,17 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
               <path d="M8 15h8M8 18h5" />
             </svg>
             Planificador
+          </button>
+
+          <button
+            className={`sidebar-item ${currentView === 'planificador-anual' ? 'active' : ''}`}
+            onClick={() => handleNav('planificador-anual')}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18M8 14h3M13 14h3M8 18h3M13 18h3" />
+            </svg>
+            Planificador Anual
           </button>
 
           <button

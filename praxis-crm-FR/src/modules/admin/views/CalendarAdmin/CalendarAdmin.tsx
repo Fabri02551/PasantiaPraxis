@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { AdminLayout } from '../../components/AdminLayout/AdminLayout'
 import type { AdminView } from '../../components/AdminSidebar/AdminSidebar'
 import './CalendarAdmin.css'
@@ -58,6 +58,7 @@ export const CalendarAdminView: React.FC<{ currentView: AdminView; onNavigate: (
   const [selectedDay, setSelectedDay] = useState<number>(() => new Date().getDate())
   const [selectedVisitador, setSelectedVisitador] = useState<string>('todos')
   const [activeVisit, setActiveVisit] = useState<EnrichedVisit | null>(null)
+  const detailRef = useRef<HTMLDivElement | null>(null)
 
   const [visitadores, setVisitadores] = useState<VisitadorBE[]>([])
   const [visitas, setVisitas] = useState<EnrichedVisit[]>([])
@@ -335,18 +336,28 @@ export const CalendarAdminView: React.FC<{ currentView: AdminView; onNavigate: (
             {cells.map((d, i) => {
               if (d === null) return <div key={i} className="cal-admin-cell cal-admin-cell--muted" />
               const isSelected = d === selectedDay
-              const pills = visitasPorDia[d] || []
+              const delDia = visitasPorDia[d] || []
+              const tieneVisitas = delDia.length > 0
+              const todasReportadas = tieneVisitas && delDia.every(v => v.registrada)
               return (
-                <button key={i} className={`cal-admin-cell ${isSelected ? 'cal-admin-cell--selected' : ''}`} onClick={() => setSelectedDay(d)}>
+                <button
+                  key={i}
+                  type="button"
+                  className={`cal-admin-cell ${isSelected ? 'cal-admin-cell--selected' : ''} ${tieneVisitas ? 'cal-admin-cell--has-visits' : ''}`}
+                  onClick={() => {
+                    setSelectedDay(d)
+                    if (window.innerWidth <= 980) {
+                      setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40)
+                    }
+                  }}
+                >
                   <span className="cal-admin-daynum">{d}</span>
-                  <div className="cal-admin-pills">
-                    {pills.slice(0, 2).map(p => (
-                      <span key={p.id} className="cal-admin-pill" title={`${p.visitadorNombre} → ${p.destinoNombre}`} onClick={e => { e.stopPropagation(); setActiveVisit(p) }}>
-                        {p.visitadorNombre.split(' ')[0]} - {p.destinoNombre.split(' ')[0]}
-                      </span>
-                    ))}
-                    {pills.length > 2 && <span className="cal-admin-more">+{pills.length - 2}</span>}
-                  </div>
+                  {tieneVisitas && (
+                    <span
+                      className={`cal-admin-day-dot ${todasReportadas ? 'cal-admin-day-dot--done' : ''}`}
+                      aria-label={`${delDia.length} visitas`}
+                    />
+                  )}
                 </button>
               )
             })}
@@ -354,8 +365,15 @@ export const CalendarAdminView: React.FC<{ currentView: AdminView; onNavigate: (
         </div>
 
         {/* Right: Detalle del día */}
-        <div className="cal-detail-card">
-          <h3 className="cal-detail-title">Detalle del Día Seleccionado</h3>
+        <div className="cal-detail-card" ref={detailRef}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <h3 className="cal-detail-title">Detalle del Día Seleccionado</h3>
+            {visitasDelDia.length > 0 && (
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#1B2A4E', background: '#eef2f7', padding: '2px 8px', borderRadius: 10 }}>
+                {visitasDelDia.length} {visitasDelDia.length === 1 ? 'visita' : 'visitas'}
+              </span>
+            )}
+          </div>
           <p className="cal-detail-date">{fechaDetalle}</p>
 
           {visitasDelDia.length === 0 ? (

@@ -10,8 +10,9 @@ import { normalizeUbicaciones, hospitalFromDireccion, firstDireccionTexto, type 
 import { UbicacionMapa } from '../../../core/components/UbicacionMapa/UbicacionMapa'
 import { InfoModal, type InfoVariant, type InfoDetail } from '../../components/InfoModal/InfoModal'
 import './Planificador.css'
+import '../PlanificadorAnual/PlanificadorAnual.css'
 
-type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
+type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'planificador-anual' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
 
 interface Props {
   onNavigate: (view: View) => void
@@ -434,6 +435,26 @@ export const PlanificadorView: React.FC<Props> = ({ onNavigate, currentView, onL
       <SidebarMenu open={menuOpen} onClose={() => setMenuOpen(false)} onNavigate={onNavigate} currentView={currentView} onLogout={onLogout} />
 
       <div className="plan-content">
+        <div className="visitadores-section-tabs" role="tablist" aria-label="Modo de planificador" style={{ alignSelf: 'flex-start', marginBottom: 0 }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            className="visitadores-section-tab active"
+          >
+            Planificador Individual
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="visitadores-section-tab"
+            onClick={() => onNavigate('planificador-anual')}
+          >
+            Planificador Anual
+          </button>
+        </div>
+
         <div className="plan-card">
           <h2 className="plan-title">Planificar visita</h2>
           <p className="plan-sub">Selecciona un médico o institución de <strong>tu cartera</strong> y propone fechas tentativas.</p>

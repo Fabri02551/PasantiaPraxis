@@ -15,6 +15,33 @@ export type CrearVisitaPayload = {
   extraordinaria?: boolean
   /** Qué ubicación del médico/institución se visitó (id dentro de direccion[]). */
   ubicacion_destino_id?: string | null
+  destino_direccion?: string | null
+  destino_latitud?: number | null
+  destino_longitud?: number | null
+}
+
+export type BulkVisitaItemPayload = {
+  id_medico: number
+  institucion_id?: number | null
+  fecha_visita_tentativa: string
+  ubicacion_destino_id?: string | null
+  destino_direccion?: string | null
+  destino_latitud?: number | null
+  destino_longitud?: number | null
+}
+
+export type CrearVisitasBulkPayload = {
+  id_visitador: number
+  reemplazar_pendientes?: boolean
+  fecha_desde?: string
+  fecha_hasta?: string
+  visitas: BulkVisitaItemPayload[]
+}
+
+export type CrearVisitasBulkResponse = {
+  insertadas: number
+  eliminadas: number
+  id_visitador: number
 }
 
 // Respuesta de GET /api/visitas (Api/internal/visita/models/visita.go).
@@ -82,6 +109,9 @@ export const visitaService = {
   getById: (id: number) => apiClient.get<VisitaBE>(`/api/visitas/${id}`),
   // POST abierto a visitador: la API fuerza id_visitador = persona_id del token.
   crear: (payload: CrearVisitaPayload) => apiClient.post<VisitaBE>('/api/visitas', payload),
+  // POST /api/visitas/bulk — inserción masiva transaccional del Planificador Anual.
+  crearBulk: (payload: CrearVisitasBulkPayload) =>
+    apiClient.post<CrearVisitasBulkResponse>('/api/visitas/bulk', payload),
   // POST /api/visitas/{id}/registrar — el visitador llena la visita real.
   registrar: (id: number, payload: RegistrarVisitaPayload) =>
     apiClient.post<VisitaBE>(`/api/visitas/${id}/registrar`, payload),

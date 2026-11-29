@@ -84,17 +84,106 @@ func (r *VisitaRepository) Create(ctx context.Context, req models.CreateVisitaRe
 		return r.pool.QueryRow(ctx,
 			`INSERT INTO visita (id_visitador, id_medico, institucion_id, fecha_visita,
 			                    fecha_visita_tentativa, ubicacion_destino_id,
+			                    destino_direccion, destino_latitud, destino_longitud,
 			                    ingreso, registrada, estado, extraordinaria)
-			 VALUES ($1, $2, $3, NULL, $4, $5, 0, false, 'por_visitar', $6)
+			 VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, 0, false, 'por_visitar', $9)
 			 RETURNING `+scanCols,
 			req.IDVisitador, req.IDMedico, req.InstitucionID, req.FechaVisitaTentativa,
-			req.UbicacionDestinoID, req.Extraordinaria,
+			req.UbicacionDestinoID, req.DestinoDireccion, req.DestinoLatitud, req.DestinoLongitud,
+			req.Extraordinaria,
 		).Scan(dest...)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return v, nil
+}
+
+// CreateBulk inserta masivamente las visitas proyectadas del Planificador Anual
+// en una sola transacción PostgreSQL usando pgx.Batch.
+func (r *VisitaRepository) CreateBulk(ctx context.Context, req models.BulkCreateVisitaRequest) (*models.BulkCreateVisitaResponse, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("iniciando transacción: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	eliminadas := 0
+	if req.ReemplazarPendientes && req.FechaDesde != nil && req.FechaHasta != nil {
+		tag, err := tx.Exec(ctx,
+			`DELETE FROM visita
+			 WHERE id_visitador = $1
+			   AND registrada = false
+			   AND estado = 'por_visitar'
+			   AND extraordinaria = false
+			   AND fecha_visita_tentativa >= $2
+			   AND fecha_visita_tentativa <= $3`,
+			req.IDVisitador, *req.FechaDesde, *req.FechaHasta,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("limpiando visitas pendientes previas: %w", err)
+		}
+		eliminadas = int(tag.RowsAffected())
+	}
+
+	const chunkSize = 500
+	const insertSQL = `INSERT INTO visita (
+		id_visitador, id_medico, institucion_id, fecha_visita,
+		fecha_visita_tentativa, ubicacion_destino_id,
+		destino_direccion, destino_latitud, destino_longitud,
+		ingreso, registrada, estado, extraordinaria
+	) VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, 0, false, 'por_visitar', false)`
+
+	insertadas := 0
+	for start := 0; start < len(req.Visitas); start += chunkSize {
+		end := start + chunkSize
+		if end > len(req.Visitas) {
+			end = len(req.Visitas)
+		}
+		batch := &pgx.Batch{}
+		for _, it := range req.Visitas[start:end] {
+			var ubiID *string
+			if it.UbicacionDestinoID != nil && *it.UbicacionDestinoID != "" {
+				s := *it.UbicacionDestinoID
+				if len(s) > 50 {
+					s = s[:50]
+				}
+				ubiID = &s
+			}
+			batch.Queue(
+				insertSQL,
+				req.IDVisitador,
+				it.IDMedico,
+				it.InstitucionID,
+				it.FechaVisitaTentativa,
+				ubiID,
+				it.DestinoDireccion,
+				it.DestinoLatitud,
+				it.DestinoLongitud,
+			)
+		}
+		br := tx.SendBatch(ctx, batch)
+		for i := start; i < end; i++ {
+			if _, err := br.Exec(); err != nil {
+				_ = br.Close()
+				return nil, fmt.Errorf("insertando visita #%d (medico %d): %w", i+1, req.Visitas[i].IDMedico, err)
+			}
+			insertadas++
+		}
+		if err := br.Close(); err != nil {
+			return nil, fmt.Errorf("cerrando lote de visitas: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("confirmando transacción: %w", err)
+	}
+
+	return &models.BulkCreateVisitaResponse{
+		Insertadas:  insertadas,
+		Eliminadas:  eliminadas,
+		IDVisitador: req.IDVisitador,
+	}, nil
 }
 
 // Update del plan (admin). Con COALESCE: los campos omitidos se mantienen.

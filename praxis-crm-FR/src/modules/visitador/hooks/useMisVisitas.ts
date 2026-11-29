@@ -6,6 +6,16 @@ import { personaService } from '../../core/services/persona.service'
 import { especialidadService } from '../../core/services/especialidad.service'
 import { visitaService } from '../../core/services/visita.service'
 import { ciudadService, type Ciudad } from '../../core/services/ciudad.service'
+import { laboratorioService } from '../../core/services/laboratorio.service'
+import {
+  guardarPackSemanal,
+  leerPackSemanal,
+  aplicarOutboxSobreVisitas,
+  necesitaRefrescarPrecios,
+  guardarPreciosEnCache,
+  EVENTO_OFFLINE_CAMBIO,
+  EVENTO_OFFLINE_SYNCED,
+} from '../lib/offlineVisitas'
 import {
   hospitalFromDireccion,
   firstDireccionTexto,
@@ -39,6 +49,7 @@ export type VisitaResuelta = {
   estado: string // 'por_visitar' | 'realizada'
   registrada: boolean
   extraordinaria: boolean
+  pendienteSync?: boolean
   tipo: 'medico' | 'institucion'
   destino: DestinoInfo
 }
@@ -86,20 +97,34 @@ export function useMisVisitas() {
       const me = await authService.getMe()
       const miPersona = me?.persona_id ?? null
 
-      const [ciudadesRaw, miFila] = await Promise.all([
+      // Si el navegador reporta estar offline, usar directamente el pack semanal en caché
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const pack = leerPackSemanal(miPersona)
+        if (pack) {
+          setMiCiudad(pack.miCiudad)
+          setVisitas(aplicarOutboxSobreVisitas(pack.visitas))
+          return
+        }
+      }
+
+      // visitaService.list() NO lleva .catch(() => []) para que si la red cae
+      // o el backend no responde, salte al bloque catch y use el caché semanal.
+      const visitasRaw = await visitaService.list()
+
+      const [ciudadesRaw, miFila, medicosRaw, institucionesRaw, espesRaw] = await Promise.all([
         ciudadService.list().catch(() => []),
         miPersona ? personaService.getById(miPersona).catch(() => null) : Promise.resolve(null),
-      ])
-      const nombreDeCiudad = new Map<number, string>()
-      if (Array.isArray(ciudadesRaw)) (ciudadesRaw as Ciudad[]).forEach((c) => nombreDeCiudad.set(c.id, c.nombre))
-      setMiCiudad(miFila?.ciudad_id ? { id: miFila.ciudad_id, nombre: nombreDeCiudad.get(miFila.ciudad_id) ?? '' } : null)
-
-      const [medicosRaw, institucionesRaw, espesRaw, visitasRaw] = await Promise.all([
         medicoService.list().catch(() => []),
         institucionService.list().catch(() => []),
         especialidadService.list().catch(() => []),
-        visitaService.list().catch(() => []),
       ])
+      const ciudadesArr: Ciudad[] = Array.isArray(ciudadesRaw) ? (ciudadesRaw as Ciudad[]) : []
+      const nombreDeCiudad = new Map<number, string>()
+      ciudadesArr.forEach((c) => nombreDeCiudad.set(c.id, c.nombre))
+      const miCiudadObj = miFila?.ciudad_id
+        ? { id: miFila.ciudad_id, nombre: nombreDeCiudad.get(miFila.ciudad_id) ?? '' }
+        : null
+      setMiCiudad(miCiudadObj)
 
       const mías = (Array.isArray(visitasRaw) ? visitasRaw : []).filter((v) => v.id_visitador === miPersona)
 
@@ -166,11 +191,22 @@ export function useMisVisitas() {
         })
 
       const resueltas: VisitaResuelta[] = mías.map((v) => {
-        const destino = v.id_medico
+        const baseDestino = v.id_medico
           ? destinoPorMedico.get(v.id_medico)
           : v.institucion_id
             ? destinoPorInst.get(v.institucion_id)
             : null
+        const destino: DestinoInfo | null = baseDestino
+          ? {
+              ...baseDestino,
+              direccion: v.destino_direccion || baseDestino.direccion,
+              coords:
+                v.destino_latitud != null && v.destino_longitud != null
+                  ? [v.destino_latitud, v.destino_longitud]
+                  : baseDestino.coords,
+              ubicacionElegida: v.ubicacion_destino_id ?? baseDestino.ubicacionElegida,
+            }
+          : null
 
         // La fecha que ordena y muestra el calendario es la real si ya se
         // registró, y la tentativa si todavía no. Antes solo se leía la
@@ -206,10 +242,39 @@ export function useMisVisitas() {
       resueltas.sort(
         (a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? '') || a.hora.localeCompare(b.hora),
       )
-      setVisitas(resueltas)
+
+      if (miPersona != null) {
+        guardarPackSemanal({
+          personaId: miPersona,
+          miCiudad: miCiudadObj,
+          ciudades: ciudadesArr,
+          todasLasVisitas: resueltas,
+        })
+      }
+
+      // Pre-cargar precios de laboratorio de la ciudad del visitador en segundo plano (TTL 30 min)
+      const cid = miCiudadObj?.id ?? null
+      if (necesitaRefrescarPrecios(cid)) {
+        laboratorioService
+          .precios(cid ?? undefined)
+          .then((items) => {
+            if (Array.isArray(items) && items.length > 0) {
+              guardarPreciosEnCache(cid, items)
+            }
+          })
+          .catch(() => undefined)
+      }
+
+      setVisitas(aplicarOutboxSobreVisitas(resueltas))
     } catch (err) {
-      console.warn('[useMisVisitas] API no disponible', err)
-      setVisitas([])
+      console.warn('[useMisVisitas] Modo sin conexión — usando pack semanal en caché', err)
+      const pack = leerPackSemanal()
+      if (pack) {
+        setMiCiudad(pack.miCiudad)
+        setVisitas(aplicarOutboxSobreVisitas(pack.visitas))
+      } else {
+        setVisitas([])
+      }
     } finally {
       setLoading(false)
     }
@@ -217,6 +282,21 @@ export function useMisVisitas() {
 
   useEffect(() => {
     cargar()
+  }, [cargar])
+
+  useEffect(() => {
+    const onOfflineChange = () => {
+      setVisitas((prev) => aplicarOutboxSobreVisitas(prev))
+    }
+    const onSynced = () => {
+      cargar()
+    }
+    window.addEventListener(EVENTO_OFFLINE_CAMBIO, onOfflineChange)
+    window.addEventListener(EVENTO_OFFLINE_SYNCED, onSynced)
+    return () => {
+      window.removeEventListener(EVENTO_OFFLINE_CAMBIO, onOfflineChange)
+      window.removeEventListener(EVENTO_OFFLINE_SYNCED, onSynced)
+    }
   }, [cargar])
 
   const porVisitar = useMemo(() => visitas.filter((v) => !v.registrada), [visitas])

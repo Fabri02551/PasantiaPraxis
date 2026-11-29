@@ -18,6 +18,7 @@ func Register(mux *http.ServeMux, h *handlers.VisitaHandler, authSecret string) 
 	// Admin o el propio visitador programa la visita (médico/institución + fecha
 	// tentativa). El planificador del visitador solo crea para sí mismo.
 	mux.Handle("POST /api/visitas", auth(visitadorOrAdmin(http.HandlerFunc(h.Create))))
+	mux.Handle("POST /api/visitas/bulk", auth(visitadorOrAdmin(http.HandlerFunc(h.CreateBulk))))
 	mux.Handle("PUT /api/visitas/{id}", auth(adminOnly(http.HandlerFunc(h.Update))))
 	mux.Handle("DELETE /api/visitas/{id}", auth(adminOnly(http.HandlerFunc(h.Delete))))
 

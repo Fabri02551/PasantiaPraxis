@@ -21,6 +21,7 @@ export type UbicacionMedico = {
   /** null cuando la ubicación todavía no fue geocodificada. */
   coords: [number, number] | null
   hospital?: string
+  institucion_id?: number
 }
 
 /**
@@ -48,6 +49,7 @@ const toUbicacion = (raw: unknown, index: number): UbicacionMedico => {
     detalle: typeof o.detalle === 'string' ? o.detalle : '',
     coords: leerCoords(o.coords),
     hospital: typeof o.hospital === 'string' ? o.hospital : undefined,
+    institucion_id: typeof o.institucion_id === 'number' && Number.isFinite(o.institucion_id) && o.institucion_id > 0 ? o.institucion_id : undefined,
   }
 }
 

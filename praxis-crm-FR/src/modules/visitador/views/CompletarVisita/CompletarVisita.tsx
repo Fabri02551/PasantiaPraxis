@@ -10,9 +10,20 @@ import { useGeolocation, distanciaMetros, formatearDistancia } from '../../../co
 import { UbicacionMapa } from '../../../core/components/UbicacionMapa/UbicacionMapa'
 import { normalizeUbicaciones } from '../../../core/utils/medicoDireccion'
 import { storage } from '../../../core/lib/storage'
+import {
+  buscarVisitaEnCache,
+  leerPackSemanal,
+  leerPreciosDeCache,
+  guardarPreciosEnCache,
+  guardarCotizacionLocal,
+  leerCotizacionLocal,
+  encolarVisitaCompletada,
+  exportarFirmaCompacta,
+  esErrorDeRed,
+} from '../../lib/offlineVisitas'
 import './CompletarVisita.css'
 
-type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
+type View = 'home' | 'registro' | 'calendario' | 'planificador' | 'planificador-anual' | 'perfil' | 'notificaciones' | 'medicos' | 'instituciones' | 'comentarios' | 'historial' | 'cartera' | 'completar-visita'
 
 type MedicoInfo = { nombre: string; especialidad: string; hospital: string; phone: string }
 
@@ -69,6 +80,7 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
   const [guardandoVisita, setGuardandoVisita] = useState(false)
   const [msg, setMsg] = useState('')
   const [guardado, setGuardado] = useState(false)
+  const [modoOffline, setModoOffline] = useState(false)
   const [ciudades, setCiudades] = useState<Ciudad[]>([])
 
   const gps = useGeolocation()
@@ -106,7 +118,10 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
       .then((data) => {
         if (!muerto && Array.isArray(data)) setCiudades(data)
       })
-      .catch(() => undefined)
+      .catch(() => {
+        const cached = leerPackSemanal()?.ciudades
+        if (!muerto && cached) setCiudades(cached)
+      })
     return () => {
       muerto = true
     }
@@ -120,7 +135,56 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     let muerto = false
     setCargando(true)
     setGuardado(false)
+    setModoOffline(false)
+
+    const hidratarDesdeCacheOffline = () => {
+      setModoOffline(true)
+      const enCache = buscarVisitaEnCache(videoId)
+      const nombre = enCache?.destino.nombre || visita?.company || 'Visita programada'
+      const tipo = enCache?.tipo === 'institucion' ? 'Institución' : 'Médico'
+      const esParticular = enCache?.destino.particular ?? false
+      const ciudadId = enCache?.destino.ciudadId ?? leerPackSemanal()?.miCiudad?.id ?? null
+      const subtitulo = enCache?.destino.subtitulo || visita?.detail || ''
+
+      setVisitData({
+        id: videoId,
+        id_visitador: leerPackSemanal()?.personaId ?? 0,
+        registrada: !!enCache?.registrada,
+        estado: enCache?.estado ?? 'por_visitar',
+      })
+      setDestino({ nombre, tipo, esParticular, ciudadId, faltante: subtitulo })
+      setDestinoUbicacionId(enCache?.destino.ubicacionElegida ?? null)
+      setDestinoDireccion(enCache?.destino.direccion || visita?.addr || '')
+      if (enCache?.destino.coords) {
+        setDestinoCoords(enCache.destino.coords)
+      }
+
+      const preciosOffline = leerPreciosDeCache(ciudadId)
+      const borradorCotiz = leerCotizacionLocal(videoId)
+      const porId = new Map(borradorCotiz.map((l) => [l.laboratorio_id, l.cantidad]))
+      setDisponibles(preciosOffline)
+      setRows(
+        preciosOffline
+          .filter((p) => porId.has(p.id))
+          .map((p) => ({
+            laboratorio_id: p.id,
+            nombre: p.nombre,
+            area: p.area,
+            costoUnit: round2(esParticular ? p.costo * (1 + p.comision_extra) : p.costo),
+            cantidad: porId.get(p.id) ?? 1,
+          })),
+      )
+    }
+
     ;(async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!muerto) {
+          hidratarDesdeCacheOffline()
+          setCargando(false)
+        }
+        return
+      }
+
       try {
         const v = await visitaService.getById(videoId)
         if (muerto) return
@@ -152,11 +216,14 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
             const elegida =
               ubicaciones.find((u) => u.id === v.ubicacion_destino_id) ??
               ubicaciones.find((u) => u.coords) ??
+              ubicaciones[0] ??
               null
-            if (elegida) {
-              setDestinoUbicacionId(elegida.id)
-              setDestinoDireccion(elegida.direccion || elegida.detalle || '')
-              if (elegida.coords) setDestinoCoords(elegida.coords)
+            setDestinoUbicacionId(v.ubicacion_destino_id ?? elegida?.id ?? null)
+            setDestinoDireccion(v.destino_direccion || elegida?.direccion || elegida?.detalle || '')
+            if (v.destino_latitud != null && v.destino_longitud != null) {
+              setDestinoCoords([v.destino_latitud, v.destino_longitud])
+            } else if (elegida?.coords) {
+              setDestinoCoords(elegida.coords)
             }
           } catch {
             /* sin datos extra */
@@ -188,13 +255,21 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
           setDestino({ nombre, tipo: '—', esParticular, ciudadId, faltante: subtitulo })
         }
 
-        const precios = await laboratorioService.precios(ciudadId ?? undefined).catch(() => [])
-        const porId = new Map(existentes.map((l) => [l.laboratorio_id, l.cantidad]))
-        // El catálogo completo queda para el buscador; la tabla solo lista lo
-        // que agregó el visitador, en vez de cien filas con cantidad 0.
-        setDisponibles(Array.isArray(precios) ? precios : [])
+        const preciosRemotos = await laboratorioService.precios(ciudadId ?? undefined).catch(() => null)
+        let precios: LaboratorioPrecioBE[] = []
+        if (Array.isArray(preciosRemotos) && preciosRemotos.length > 0) {
+          precios = preciosRemotos
+          guardarPreciosEnCache(ciudadId, preciosRemotos)
+        } else {
+          precios = leerPreciosDeCache(ciudadId)
+        }
+
+        const borradorLocal = leerCotizacionLocal(videoId)
+        const fuenteCotiz = existentes.length > 0 ? existentes : borradorLocal
+        const porId = new Map(fuenteCotiz.map((l) => [l.laboratorio_id, l.cantidad]))
+        setDisponibles(precios)
         setRows(
-          (Array.isArray(precios) ? precios : [])
+          precios
             .filter((p) => porId.has(p.id))
             .map((p) => ({
               laboratorio_id: p.id,
@@ -205,7 +280,13 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
             })),
         )
       } catch (err) {
-        if (!muerto) setMsg('No se pudo cargar la visita: ' + String(err))
+        if (!muerto) {
+          if (esErrorDeRed(err)) {
+            hidratarDesdeCacheOffline()
+          } else {
+            setMsg('No se pudo cargar la visita: ' + String(err))
+          }
+        }
       } finally {
         if (!muerto) setCargando(false)
       }
@@ -273,13 +354,20 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
 
   const guardarCotizacion = async () => {
     if (!videoId) return
+    const activos = rows
+      .filter((r) => r.cantidad > 0)
+      .map((r) => ({ laboratorio_id: r.laboratorio_id, cantidad: r.cantidad }))
+
+    if (modoOffline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      guardarCotizacionLocal(videoId, activos)
+      setMsg('Cotización guardada en caché local (se enviará al reconectar)')
+      return
+    }
+
     setGuardandoCotiz(true)
     setMsg('')
     try {
-      await visitaService.addLaboratorios(
-        videoId,
-        rows.filter((r) => r.cantidad > 0).map((r) => ({ laboratorio_id: r.laboratorio_id, cantidad: r.cantidad })),
-      )
+      await visitaService.addLaboratorios(videoId, activos)
       const prevIds = new Set((await visitaService.getLaboratorios(videoId).catch(() => [])).map((l) => l.laboratorio_id))
       for (const id of prevIds) {
         if (!rows.some((r) => r.laboratorio_id === id && r.cantidad > 0)) {
@@ -288,7 +376,13 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
       }
       setMsg('Cotización guardada')
     } catch (err) {
-      setMsg('Error guardando la cotización: ' + String(err))
+      if (esErrorDeRed(err)) {
+        setModoOffline(true)
+        guardarCotizacionLocal(videoId, activos)
+        setMsg('Sin señal: cotización guardada en caché local')
+      } else {
+        setMsg('Error guardando la cotización: ' + String(err))
+      }
     } finally {
       setGuardandoCotiz(false)
     }
@@ -385,28 +479,68 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
 
     setGuardandoVisita(true)
     setMsg('')
-    try {
-      const firma = canvasRef.current?.toDataURL('image/png')
-      const obs = observaciones.trim() || exigencias.trim() ? { observaciones: observaciones.trim(), exigencias: exigencias.trim() } : undefined
-      await visitaService.registrar(videoId, {
-        fecha_visita: new Date().toISOString(),
-        latitud: posicionGps?.latitud ?? null,
-        longitud: posicionGps?.longitud ?? null,
-        gps_precision_m: posicionGps?.precisionM ?? null,
-        ubicacion_destino_id: destinoUbicacionId ?? null,
-        destino_direccion: destinoDireccion || visita.addr || null,
-        destino_latitud: destinoCoords?.[0] ?? null,
-        destino_longitud: destinoCoords?.[1] ?? null,
-        firma,
-        observacion: obs,
-        satisfaccion: parseInt(satisfaccion || '0', 10) || 0,
-        duracion: 0,
+
+    const firma = exportarFirmaCompacta(canvasRef.current)
+    const obs =
+      observaciones.trim() || exigencias.trim()
+        ? { observaciones: observaciones.trim(), exigencias: exigencias.trim() }
+        : undefined
+    const labsActivos = rows
+      .filter((r) => r.cantidad > 0)
+      .map((r) => ({ laboratorio_id: r.laboratorio_id, cantidad: r.cantidad }))
+
+    const registrarPayload = {
+      fecha_visita: new Date().toISOString(),
+      latitud: posicionGps?.latitud ?? null,
+      longitud: posicionGps?.longitud ?? null,
+      gps_precision_m: posicionGps?.precisionM ?? null,
+      ubicacion_destino_id: destinoUbicacionId ?? null,
+      destino_direccion: destinoDireccion || visita?.addr || null,
+      destino_latitud: destinoCoords?.[0] ?? null,
+      destino_longitud: destinoCoords?.[1] ?? null,
+      firma,
+      observacion: obs,
+      satisfaccion: parseInt(satisfaccion || '0', 10) || 0,
+      duracion: 0,
+    }
+
+    const guardarEnColaOffline = () => {
+      const userStored = storage.getUser() as { persona_id?: number } | null
+      encolarVisitaCompletada({
+        visitaId: videoId,
+        personaId: userStored?.persona_id ?? leerPackSemanal()?.personaId ?? null,
+        destinoNombre: destino.nombre || visita?.company || `Visita #${videoId}`,
+        guardadaEn: new Date().toISOString(),
+        laboratorios: labsActivos,
+        registrarPayload,
       })
+      alert(
+        'Sin conexión a internet: la visita quedó guardada en el dispositivo y se subirá automáticamente en cuanto recuperes señal.',
+      )
+      setGuardado(true)
+      onNavigate('home')
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setGuardandoVisita(false)
+      guardarEnColaOffline()
+      return
+    }
+
+    try {
+      if (labsActivos.length > 0) {
+        await visitaService.addLaboratorios(videoId, labsActivos)
+      }
+      await visitaService.registrar(videoId, registrarPayload)
       alert('Visita registrada correctamente')
       setGuardado(true)
       onNavigate('home')
     } catch (err) {
-      setMsg('Error al registrar la visita: ' + String(err))
+      if (esErrorDeRed(err)) {
+        guardarEnColaOffline()
+      } else {
+        setMsg('Error al registrar la visita: ' + String(err))
+      }
     } finally {
       setGuardandoVisita(false)
     }
@@ -459,6 +593,22 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
             <span className="completar-status" style={{ background: destino.esParticular ? '#fef6e7' : '#eef1f5', color: destino.esParticular ? '#92400e' : '#6b7a99' }}>
               {destino.esParticular ? 'Particular' : destino.ciudadId != null ? 'Programada' : '—'}
             </span>
+            {modoOffline && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  color: '#9a3412',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                📡 Modo sin conexión: puedes completar y firmar normalmente; la visita quedará en caché y se subirá sola al recuperar internet.
+              </div>
+            )}
             {cargando && <p style={{ fontSize: 12, color: '#7e8aa6', marginTop: 8 }}>Cargando datos de la visita…</p>}
           </div>
 

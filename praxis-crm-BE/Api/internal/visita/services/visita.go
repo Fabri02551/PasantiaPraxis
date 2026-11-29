@@ -28,6 +28,10 @@ func (s *VisitaService) Create(ctx context.Context, req models.CreateVisitaReque
 	return s.repo.Create(ctx, req)
 }
 
+func (s *VisitaService) CreateBulk(ctx context.Context, req models.BulkCreateVisitaRequest) (*models.BulkCreateVisitaResponse, error) {
+	return s.repo.CreateBulk(ctx, req)
+}
+
 func (s *VisitaService) Update(ctx context.Context, id int, req models.UpdateVisitaRequest) (*models.Visita, error) {
 	return s.repo.Update(ctx, id, req)
 }

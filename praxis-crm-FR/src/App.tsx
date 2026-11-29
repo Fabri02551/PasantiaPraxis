@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { storage } from './modules/core/lib/storage'
 import { Toast } from './modules/core/components/Toast/Toast'
 import { AutoUpdater } from './modules/core/components/AutoUpdater/AutoUpdater'
+import { OfflineSyncBar } from './modules/visitador/components/OfflineSyncBar/OfflineSyncBar'
+import { leerOutbox } from './modules/visitador/lib/offlineVisitas'
 import { LoginForm } from './modules/auth/views/Login/Login'
 import { ForgotPasswordView } from './modules/auth/views/ForgotPassword/ForgotPassword'
 import { ResetPasswordView } from './modules/auth/views/ResetPassword/ResetPassword'
@@ -26,6 +28,7 @@ import { CarteraAdminView } from './modules/admin/views/CarteraAdmin/CarteraAdmi
 import { ReportesView } from './modules/admin/views/Reportes/Reportes'
 import { VisitadorComentariosView } from './modules/visitador/views/Comentarios/Comentarios'
 import { PlanificadorView } from './modules/visitador/views/Planificador/Planificador'
+import { PlanificadorAnualVisitadorView } from './modules/visitador/views/PlanificadorAnual/PlanificadorAnual'
 import { HistorialView } from './modules/visitador/views/Historial/Historial'
 import { CarteraView } from './modules/visitador/views/Cartera/Cartera'
 import { CompletarVisitaView, type VisitaACompletar } from './modules/visitador/views/CompletarVisita/CompletarVisita'
@@ -39,6 +42,7 @@ type View =
   | 'registro'
   | 'calendario'
   | 'planificador'
+  | 'planificador-anual'
   | 'perfil'
   | 'notificaciones'
   | 'medicos'
@@ -66,10 +70,25 @@ function App() {
 
   const handleNavigate = (v: View) => setView(v)
   const handleLogout = () => {
+    const enCola = leerOutbox().length
+    if (enCola > 0) {
+      const ok = window.confirm(
+        `Tienes ${enCola} visita(s) completada(s) sin conexión pendientes de subir. Si cierras sesión deberás volver a iniciar sesión con internet para que se sincronicen. ¿Deseas salir?`,
+      )
+      if (!ok) return
+    }
     storage.clear()
     setPendingVisita(null)
     setView('login')
   }
+  const handleSyncedToast = useCallback((sincronizadas: number, pendientes: number) => {
+    const extra = pendientes > 0 ? ` (${pendientes} aún pendiente(s))` : ''
+    setSessionToast({
+      msg: `Sincronización completada: ${sincronizadas} visita(s) subida(s) al servidor${extra}`,
+      type: 'success',
+    })
+    setTimeout(() => setSessionToast(null), 4500)
+  }, [])
   const handleLogin = (role: 'admin' | 'visitador') => {
     setSessionToast({ msg: `Sesión iniciada`, type: 'success' })
     setTimeout(() => setSessionToast(null), 3500)
@@ -163,6 +182,8 @@ function App() {
     content = <CompletarVisitaView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} visita={pendingVisita} />
   } else if (view === 'planificador') {
     content = <PlanificadorView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} />
+  } else if (view === 'planificador-anual') {
+    content = <PlanificadorAnualVisitadorView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} />
   } else {
     const isAdmin = view.startsWith('admin-')
     content = (
@@ -182,9 +203,16 @@ function App() {
     )
   }
 
+  const esVistaVisitador =
+    view !== 'login' &&
+    view !== 'forgot-password' &&
+    view !== 'reset-password' &&
+    !view.startsWith('admin-')
+
   return (
     <>
       <AutoUpdater />
+      {esVistaVisitador && <OfflineSyncBar onSyncedToast={handleSyncedToast} />}
       {sessionToast && <Toast message={sessionToast.msg} type={sessionToast.type} onClose={() => setSessionToast(null)} />}
       {content}
     </>

@@ -1,4 +1,4 @@
-import { apiClient } from '../../core/lib/api'
+import { apiClient, ApiError } from '../../core/lib/api'
 import { storage } from '../../core/lib/storage'
 
 export type LoginRequest = { email: string; password: string }
@@ -71,7 +71,21 @@ export const authService = {
   register: async (req: RegisterRequest) => {
     return apiClient.post<TokenResponse>('/api/auth/register', req, { auth: true })
   },
-  getMe: () => apiClient.get<CurrentUser>('/api/auth/me'),
+  getMe: async (): Promise<CurrentUser> => {
+    try {
+      const me = await apiClient.get<CurrentUser>('/api/auth/me')
+      storage.setUser(me)
+      return me
+    } catch (err) {
+      if (!(err instanceof ApiError)) {
+        const cached = storage.getUser() as Partial<CurrentUser> | null
+        if (cached && typeof cached.persona_id === 'number') {
+          return cached as CurrentUser
+        }
+      }
+      throw err
+    }
+  },
   updateMe: (payload: UpdateProfilePayload) => apiClient.put<CurrentUser>('/api/auth/me', payload),
   forgotPassword: (email: string, appUrl: string) =>
     apiClient.post<{ message: string }>('/api/auth/forgot-password', { email, app_url: appUrl }, { auth: false }),
