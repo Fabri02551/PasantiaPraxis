@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { UbicacionMapa } from '../../../core/components/UbicacionMapa/UbicacionMapa'
-import type { VisitaBE } from '../../../core/services/visita.service'
+import { visitaService, type VisitaBE } from '../../../core/services/visita.service'
 import {
   codigoVisita,
   coordsInstitucion,
@@ -33,10 +34,30 @@ const firmaVisible = (firma: string | null | undefined) =>
   !!firma && /^(data:image\/|https?:\/\/|blob:)/i.test(firma)
 
 export const VisitaDetalleContenido: React.FC<Props> = ({ snapshot, visita }) => {
+  const [firmaCargada, setFirmaCargada] = useState<string | null>(null)
+  const realizada = esRealizada(visita)
+
+  // Cuando la lista vino con `sin_firma=1` para acelerar la carga, pedimos el
+  // detalle individual solo al abrir esta tarjeta para mostrar la firma digital.
+  useEffect(() => {
+    let cancelled = false
+    setFirmaCargada(null)
+    if (visita.firma || !realizada) return
+    visitaService
+      .getById(visita.id)
+      .then((det) => {
+        if (!cancelled && det?.firma) setFirmaCargada(det.firma)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [visita.id, visita.firma, realizada])
+
+  const firmaActual = visita.firma || firmaCargada || ''
   const destino = destinoDeVisita(snapshot, visita)
   const resumen = resumenDeVisita(snapshot, visita)
   const obs = observacionesDeVisita(visita)
-  const realizada = esRealizada(visita)
   const medico = visita.id_medico != null ? snapshot.medicos.get(visita.id_medico) : null
 
   const destinoCoords: [number, number] | null =
@@ -121,11 +142,11 @@ export const VisitaDetalleContenido: React.FC<Props> = ({ snapshot, visita }) =>
           <section className="vd-card">
             <h4>Documentos de respaldo</h4>
             <div className="vd-docs">
-              <div className={`vd-doc ${visita.firma ? 'vd-doc--ok' : ''}`}>
+              <div className={`vd-doc ${firmaActual ? 'vd-doc--ok' : ''}`}>
                 <span className="vd-doc-title">Firma digital del cliente</span>
-                {visita.firma ? (
-                  firmaVisible(visita.firma) ? (
-                    <img src={visita.firma} alt="Firma digital del cliente" className="vd-firma" />
+                {firmaActual ? (
+                  firmaVisible(firmaActual) ? (
+                    <img src={firmaActual} alt="Firma digital del cliente" className="vd-firma" />
                   ) : (
                     <div className="vd-doc-signed">
                       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0e9a9e" strokeWidth="2"><path d="M20 6L9 17l-5-5" /></svg>

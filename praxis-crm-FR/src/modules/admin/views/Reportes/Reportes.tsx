@@ -149,7 +149,7 @@ export const ReportesView: React.FC<Props> = ({ currentView, onNavigate, onLogou
     setLoading(true)
     setError(null)
     Promise.allSettled([
-      visitaService.list(),
+      visitaService.list({ sinFirma: true }),
       visitadorService.list(),
       medicoService.list(),
       especialidadService.list(),
@@ -167,17 +167,25 @@ export const ReportesView: React.FC<Props> = ({ currentView, onNavigate, onLogou
         const esp: Record<number, string> = {}
         es.forEach((e: { id: number; nombre: string }) => { esp[e.id] = e.nombre })
         setEspecialidades(esp)
-        // Nombres de médicos con visita registrada (pocos, se resuelven uno por uno).
-        const ids = [...new Set(vs.map((v) => v.id_medico).filter((x): x is number => x != null))]
+
+        // Los médicos ya vienen hidratados desde /api/medicos; solo se pide
+        // persona por ID para cualquier médico sin nombre en caché.
         const nombres: Record<number, string> = {}
-        await Promise.all(ids.map(async (id) => {
-          try {
-            const p = await personaService.getById(id)
-            nombres[id] = [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim() || `Médico ${id}`
-          } catch {
-            nombres[id] = `Médico ${id}`
-          }
-        }))
+        for (const m of md) {
+          const full = [m.nombre, m.primer_apellido, m.segundo_apellido].filter(Boolean).join(' ').trim()
+          if (full) nombres[m.persona_id] = full
+        }
+        const faltantes = [...new Set(vs.map((v) => v.id_medico).filter((x): x is number => x != null && !nombres[x]))]
+        if (faltantes.length > 0) {
+          await Promise.all(faltantes.map(async (id) => {
+            try {
+              const p = await personaService.getById(id)
+              nombres[id] = [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim() || `Médico ${id}`
+            } catch {
+              nombres[id] = `Médico ${id}`
+            }
+          }))
+        }
         if (!cancelled) setNombresMedicos(nombres)
       })
       .finally(() => { if (!cancelled) setLoading(false) })

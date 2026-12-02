@@ -16,8 +16,8 @@ func NewVisitaService(repo *repository.VisitaRepository) *VisitaService {
 	return &VisitaService{repo: repo}
 }
 
-func (s *VisitaService) GetAll(ctx context.Context) ([]models.Visita, error) {
-	return s.repo.GetAll(ctx)
+func (s *VisitaService) GetAll(ctx context.Context, filter models.VisitaFilter) ([]models.Visita, error) {
+	return s.repo.GetAll(ctx, filter)
 }
 
 func (s *VisitaService) GetByID(ctx context.Context, id int) (*models.Visita, error) {

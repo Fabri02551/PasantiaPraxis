@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -166,5 +167,85 @@ func TestHealthYListarOrdenes(t *testing.T) {
 	det, err := svc.ObtenerOrden(context.Background(), 2)
 	if err != nil || len(det.Items) != 1 {
 		t.Fatalf("ObtenerOrden inesperado: det=%+v err=%v", det, err)
+	}
+}
+
+func TestAnaliticaReutilizaCacheDeItemsYEvitaEstampida(t *testing.T) {
+	var hitLista atomic.Int32
+	var hitDetalle atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/ordenes":
+			hitLista.Add(1)
+			time.Sleep(25 * time.Millisecond)
+			_ = json.NewEncoder(w).Encode([]models.Orden{
+				{IDOrden: 10, FechaOrden: time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC), MontoTotal: 100},
+				{IDOrden: 11, FechaOrden: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC), MontoTotal: 200},
+			})
+		case "/api/v1/ordenes/10":
+			hitDetalle.Add(1)
+			_ = json.NewEncoder(w).Encode(models.Orden{IDOrden: 10, Items: []models.OrderItem{{IDItem: 1, Descripcion: "A", MontoItem: 100}}})
+		case "/api/v1/ordenes/11":
+			hitDetalle.Add(1)
+			_ = json.NewEncoder(w).Encode(models.Orden{IDOrden: 11, Items: []models.OrderItem{{IDItem: 2, Descripcion: "B", MontoItem: 200}}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := NewVentaService(client.New(srv.URL, "read-key", 2*time.Second))
+
+	// Dos llamadas concurrentes con la misma clave deben deduplicarse (1 sola consulta upstream)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := svc.Analitica(context.Background(), models.Filtros{})
+			if !res.Disponible || len(res.Ordenes) != 2 {
+				t.Errorf("resultado inesperado: %+v", res)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if hitLista.Load() != 1 {
+		t.Fatalf("esperaba 1 llamada a /api/v1/ordenes por deduplicación, obtuvo %d", hitLista.Load())
+	}
+	if hitDetalle.Load() != 2 {
+		t.Fatalf("esperaba 2 llamadas de detalle (una por orden), obtuvo %d", hitDetalle.Load())
+	}
+
+	// Cambiar el rango reutiliza el caché de ítems por orden (0 llamadas extra a /ordenes/{id})
+	desde := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	res2 := svc.Analitica(context.Background(), models.Filtros{Desde: &desde})
+	if !res2.Disponible || len(res2.Ordenes) != 1 || len(res2.Ordenes[0].Items) != 1 {
+		t.Fatalf("esperaba 1 orden hidratada desde caché de ítems, obtuvo %+v", res2.Ordenes)
+	}
+	if hitDetalle.Load() != 2 {
+		t.Fatalf("no debía volver a pedir detalle de la orden 11, obtuvo %d llamadas", hitDetalle.Load())
+	}
+}
+
+func TestAnaliticaCacheNegativoCuandoUpstreamFalla(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	svc := NewVentaService(client.New(srv.URL, "read-key", 2*time.Second))
+	r1 := svc.Analitica(context.Background(), models.Filtros{})
+	r2 := svc.Analitica(context.Background(), models.Filtros{})
+
+	if r1.Disponible || r2.Disponible {
+		t.Fatalf("esperaba Disponible=false en ambos intentos")
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("esperaba caché negativo evitando 2do golpe upstream, obtuvo %d hits", hits.Load())
 	}
 }

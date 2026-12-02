@@ -1,5 +1,5 @@
 // Service Worker ligero para shell offline en navegador web (sin cachear /api ni tiles pesados)
-const SHELL_CACHE = 'praxis-shell-v1'
+const SHELL_CACHE = 'praxis-shell-v2'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -41,16 +41,35 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Bundles estáticos con hash (/assets/*) e íconos locales: Network-First con poda ligera
-  if (url.pathname.startsWith('/assets/') || url.pathname.endsWith('.png') || url.pathname.endsWith('.svg')) {
+  // Bundles estáticos con hash (/assets/*): Cache-First (son inmutables por hash de Vite)
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(SHELL_CACHE).then((cache) =>
-        fetch(req)
-          .then((res) => {
+        cache.match(req).then((cached) => {
+          if (cached) return cached
+          return fetch(req).then((res) => {
             if (res.ok) cache.put(req, res.clone())
             return res
           })
-          .catch(() => cache.match(req).then((r) => r || Response.error())),
+        }),
+      ),
+    )
+    return
+  }
+
+  // Íconos y recursos locales: Stale-While-Revalidate
+  if (url.pathname.endsWith('.png') || url.pathname.endsWith('.svg') || url.pathname.endsWith('.jpeg')) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkFetch = fetch(req)
+            .then((res) => {
+              if (res.ok) cache.put(req, res.clone())
+              return res
+            })
+            .catch(() => cached || Response.error())
+          return cached || networkFetch
+        }),
       ),
     )
   }

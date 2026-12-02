@@ -51,6 +51,141 @@ export type AnalyticsSnapshot = {
   instituciones: Map<number, InstitucionBE>
 }
 
+// Índices derivados por snapshot (construidos una sola vez por instancia en
+// O(V + L + O) y guardados en WeakMap para mantener la firma pública intacta).
+// Evita bucles O(N²) en VisitasAdmin, MedicosAdmin y Gráficos cuando hay miles
+// de visitas proyectadas y cientos de médicos/órdenes.
+type SnapshotIndex = {
+  visitadoresById: Map<number, VisitadorBE>
+  labsByVisita: Map<number, VisitaLaboratorioResumenBE[]>
+  visitasByMedico: Map<number, VisitaBE[]>
+  visitasByVisitador: Map<number, VisitaBE[]>
+  primeraVisitaRealizadaPorMedicoDia: Map<string, number>
+  ventasByMes: Map<string, VentaBE[]>
+  ventasByMedicoMes: Map<string, VentaBE[]>
+  ventasByVisitadorMes: Map<string, VentaBE[]>
+  ventasByMedicoDia: Map<string, VentaBE[]>
+}
+
+const snapshotIndexCache = new WeakMap<AnalyticsSnapshot, SnapshotIndex>()
+
+function getIndex(s: AnalyticsSnapshot): SnapshotIndex {
+  const existing = snapshotIndexCache.get(s)
+  if (existing) return existing
+
+  const visitadoresById = new Map<number, VisitadorBE>()
+  for (const v of s.visitadores) visitadoresById.set(v.persona_id, v)
+
+  const labsByVisita = new Map<number, VisitaLaboratorioResumenBE[]>()
+  for (const l of s.labs) {
+    let arr = labsByVisita.get(l.visita_id)
+    if (!arr) {
+      arr = []
+      labsByVisita.set(l.visita_id, arr)
+    }
+    arr.push(l)
+  }
+
+  const visitasByMedico = new Map<number, VisitaBE[]>()
+  const visitasByVisitador = new Map<number, VisitaBE[]>()
+  const primeraVisitaMeta = new Map<string, { id: number; time: number }>()
+
+  for (const v of s.visitas) {
+    let byVis = visitasByVisitador.get(v.id_visitador)
+    if (!byVis) {
+      byVis = []
+      visitasByVisitador.set(v.id_visitador, byVis)
+    }
+    byVis.push(v)
+
+    if (v.id_medico != null) {
+      let byMed = visitasByMedico.get(v.id_medico)
+      if (!byMed) {
+        byMed = []
+        visitasByMedico.set(v.id_medico, byMed)
+      }
+      byMed.push(v)
+
+      if (esRealizada(v)) {
+        const d = fechaDeVisitaReal(v)
+        if (d) {
+          const key = `${v.id_medico}|${diaKey(d)}`
+          const t = d.getTime()
+          const cur = primeraVisitaMeta.get(key)
+          if (!cur || t < cur.time || (t === cur.time && v.id < cur.id)) {
+            primeraVisitaMeta.set(key, { id: v.id, time: t })
+          }
+        }
+      }
+    }
+  }
+
+  const primeraVisitaRealizadaPorMedicoDia = new Map<string, number>()
+  primeraVisitaMeta.forEach((meta, key) => {
+    primeraVisitaRealizadaPorMedicoDia.set(key, meta.id)
+  })
+
+  const ventasByMes = new Map<string, VentaBE[]>()
+  const ventasByMedicoMes = new Map<string, VentaBE[]>()
+  const ventasByVisitadorMes = new Map<string, VentaBE[]>()
+  const ventasByMedicoDia = new Map<string, VentaBE[]>()
+
+  for (const venta of s.ventas) {
+    const d = fechaDeVenta(venta)
+    if (!d) continue
+    const mk = mesKey(d)
+    const dk = diaKey(d)
+
+    let arrMes = ventasByMes.get(mk)
+    if (!arrMes) {
+      arrMes = []
+      ventasByMes.set(mk, arrMes)
+    }
+    arrMes.push(venta)
+
+    const medMesKey = `${venta.idmedico}|${mk}`
+    let arrMedMes = ventasByMedicoMes.get(medMesKey)
+    if (!arrMedMes) {
+      arrMedMes = []
+      ventasByMedicoMes.set(medMesKey, arrMedMes)
+    }
+    arrMedMes.push(venta)
+
+    const medDiaKey = `${venta.idmedico}|${dk}`
+    let arrMedDia = ventasByMedicoDia.get(medDiaKey)
+    if (!arrMedDia) {
+      arrMedDia = []
+      ventasByMedicoDia.set(medDiaKey, arrMedDia)
+    }
+    arrMedDia.push(venta)
+
+    const vid = visitadorDeVenta(s, venta)
+    if (vid != null) {
+      const visMesKey = `${vid}|${mk}`
+      let arrVisMes = ventasByVisitadorMes.get(visMesKey)
+      if (!arrVisMes) {
+        arrVisMes = []
+        ventasByVisitadorMes.set(visMesKey, arrVisMes)
+      }
+      arrVisMes.push(venta)
+    }
+  }
+
+  const idx: SnapshotIndex = {
+    visitadoresById,
+    labsByVisita,
+    visitasByMedico,
+    visitasByVisitador,
+    primeraVisitaRealizadaPorMedicoDia,
+    ventasByMes,
+    ventasByMedicoMes,
+    ventasByVisitadorMes,
+    ventasByMedicoDia,
+  }
+  snapshotIndexCache.set(s, idx)
+  return idx
+}
+
 export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 export const MESES_LARGO = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -179,7 +314,7 @@ export function nombreVisitador(v?: VisitadorBE | null): string {
 
 export function nombreVisitadorPorId(s: AnalyticsSnapshot, id?: number | null): string {
   if (id == null) return 'Sin visitador asignado'
-  const v = s.visitadores.find((x) => x.persona_id === id)
+  const v = getIndex(s).visitadoresById.get(id)
   if (v) return nombreVisitador(v)
   const p = s.personas.get(id)
   return p ? nombrePersona(p) : `Visitador #${id}`
@@ -377,7 +512,7 @@ export function coordsPrincipales(m?: MedicoBE | null): [number, number] | null 
 // ---------------------------------------------------------------------------
 
 export function labsDeVisita(s: AnalyticsSnapshot, visitaId: number): VisitaLaboratorioResumenBE[] {
-  return s.labs.filter((l) => l.visita_id === visitaId)
+  return getIndex(s).labsByVisita.get(visitaId) ?? []
 }
 
 export function ingresoDeVisita(s: AnalyticsSnapshot, v: VisitaBE): number {
@@ -440,10 +575,7 @@ export function visitadorDeVenta(s: AnalyticsSnapshot, venta: VentaBE): number |
 }
 
 export function ventasEnMes(s: AnalyticsSnapshot, mes: string): VentaBE[] {
-  return s.ventas.filter((venta) => {
-    const d = fechaDeVenta(venta)
-    return d != null && mesKey(d) === mes
-  })
+  return getIndex(s).ventasByMes.get(mes) ?? []
 }
 
 export function ventasDeMedico(s: AnalyticsSnapshot, medicoId: number, mes?: string): VentaBE[] {
@@ -476,25 +608,11 @@ export function ventasDeVisita(s: AnalyticsSnapshot, visita: VisitaBE): VentaBE[
   const fecha = fechaDeVisitaReal(visita)
   if (!fecha) return []
 
-  const dia = diaKey(fecha)
-  const mismaFecha = s.visitas
-    .filter((v) => v.id_medico === visita.id_medico && esRealizada(v))
-    .filter((v) => {
-      const d = fechaDeVisitaReal(v)
-      return d != null && diaKey(d) === dia
-    })
-    .sort((a, b) => {
-      const da = fechaDeVisitaReal(a)?.getTime() ?? 0
-      const db = fechaDeVisitaReal(b)?.getTime() ?? 0
-      return da - db || a.id - b.id
-    })
-  if (mismaFecha[0]?.id !== visita.id) return []
+  const key = `${visita.id_medico}|${diaKey(fecha)}`
+  const idx = getIndex(s)
+  if (idx.primeraVisitaRealizadaPorMedicoDia.get(key) !== visita.id) return []
 
-  return s.ventas.filter((venta) => {
-    if (venta.idmedico !== visita.id_medico) return false
-    const d = fechaDeVenta(venta)
-    return d != null && diaKey(d) === dia
-  })
+  return idx.ventasByMedicoDia.get(key) ?? []
 }
 
 function normalizarTexto(texto: string): string {
@@ -613,14 +731,20 @@ export function calcularMetricas(
     if (idx >= 0) out.porSemana[idx].visitas += 1
   }
 
+  const snapIdx = getIndex(s)
+
   if (s.ventasFuente === 'sales') {
-    const ventas = s.ventas.filter((venta) => {
-      const d = fechaDeVenta(venta)
-      if (!d || mesKey(d) !== mes) return false
-      if (alcance.medicoId != null && venta.idmedico !== alcance.medicoId) return false
-      if (alcance.visitadorId != null && visitadorDeVenta(s, venta) !== alcance.visitadorId) return false
-      return true
-    })
+    let ventas: VentaBE[]
+    if (alcance.medicoId != null && alcance.visitadorId == null) {
+      ventas = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
+    } else if (alcance.visitadorId != null && alcance.medicoId == null) {
+      ventas = snapIdx.ventasByVisitadorMes.get(`${alcance.visitadorId}|${mes}`) ?? []
+    } else if (alcance.medicoId == null && alcance.visitadorId == null) {
+      ventas = snapIdx.ventasByMes.get(mes) ?? []
+    } else {
+      const base = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
+      ventas = base.filter((venta) => visitadorDeVenta(s, venta) === alcance.visitadorId)
+    }
 
     out.ventas = ventas.length
     out.papeletas = ventas.reduce((acc, venta) => acc + itemsDeVenta(venta).length, 0)
@@ -642,12 +766,7 @@ export function calcularMetricas(
     out.porSemana.forEach((punto, i) => { punto.pacientes = pacientesSemana[i].size })
   } else {
     // Respaldo: estudios cargados en la visita del CRM.
-    const porVisita = new Map<number, VisitaLaboratorioResumenBE[]>()
-    for (const l of s.labs) {
-      const arr = porVisita.get(l.visita_id) ?? []
-      arr.push(l)
-      porVisita.set(l.visita_id, arr)
-    }
+    const porVisita = snapIdx.labsByVisita
 
     for (const v of visitas) {
       if (!esRealizada(v)) continue
@@ -687,7 +806,7 @@ export function calcularMetricas(
 export function metricasDeMedico(s: AnalyticsSnapshot, medicoId: number, mes: string): MetricasPeriodo {
   return calcularMetricas(
     s,
-    s.visitas.filter((v) => v.id_medico === medicoId),
+    getIndex(s).visitasByMedico.get(medicoId) ?? [],
     mes,
     { medicoId },
   )
@@ -696,7 +815,7 @@ export function metricasDeMedico(s: AnalyticsSnapshot, medicoId: number, mes: st
 export function metricasDeVisitador(s: AnalyticsSnapshot, visitadorId: number, mes: string): MetricasPeriodo {
   return calcularMetricas(
     s,
-    s.visitas.filter((v) => v.id_visitador === visitadorId),
+    getIndex(s).visitasByVisitador.get(visitadorId) ?? [],
     mes,
     { visitadorId },
   )
@@ -752,13 +871,7 @@ export type ResumenMedico = {
 }
 
 export function resumenMedicos(s: AnalyticsSnapshot, mes: string): ResumenMedico[] {
-  const porMedico = new Map<number, VisitaBE[]>()
-  for (const v of s.visitas) {
-    if (v.id_medico == null) continue
-    const arr = porMedico.get(v.id_medico) ?? []
-    arr.push(v)
-    porMedico.set(v.id_medico, arr)
-  }
+  const porMedico = getIndex(s).visitasByMedico
   return [...s.medicos.values()]
     .filter((m) => m.status !== false)
     .map((m) => {
@@ -1132,7 +1245,7 @@ export function metasPorVisitador(
 // ---------------------------------------------------------------------------
 
 let cache: { at: number; promise: Promise<AnalyticsSnapshot> } | null = null
-const CACHE_MS = 45_000
+const CACHE_MS = 90_000
 
 export function invalidarAnalytics() {
   cache = null
@@ -1197,7 +1310,7 @@ export function getAnalyticsSnapshot(force = false): Promise<AnalyticsSnapshot> 
 
   const promise = (async (): Promise<AnalyticsSnapshot> => {
     const [rv, rl, rm, rp, rt, re, ri, rventas] = await Promise.allSettled([
-      visitaService.list(),
+      visitaService.list({ sinFirma: true }),
       visitaService.getLaboratoriosResumen(),
       medicoService.list(),
       personaService.list(),
@@ -1276,7 +1389,7 @@ export async function getDetalleMedicoVisitador(medicoId: number): Promise<{
   const [rm, rp, rv, rl, re, rventas] = await Promise.allSettled([
     medicoService.getById(medicoId),
     personaService.getById(medicoId),
-    visitaService.list(),
+    visitaService.list({ idMedico: medicoId, sinFirma: true }),
     visitaService.getLaboratoriosResumen(),
     especialidadService.list(),
     cargarVentas({ ...rangoVentas(), idmedico: medicoId }),

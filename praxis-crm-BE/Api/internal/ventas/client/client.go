@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -45,11 +46,26 @@ func NewWithAdminKey(baseURL, apiKey, adminAPIKey string, timeout time.Duration)
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	dialTimeout := 3 * time.Second
+	if timeout < dialTimeout {
+		dialTimeout = timeout
+	}
+	transport := &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   dialTimeout,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   24,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
 	return &Client{
 		baseURL:     strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		apiKey:      strings.TrimSpace(apiKey),
 		adminAPIKey: strings.TrimSpace(adminAPIKey),
-		http:        &http.Client{Timeout: timeout},
+		http:        &http.Client{Timeout: timeout, Transport: transport},
 	}
 }
 

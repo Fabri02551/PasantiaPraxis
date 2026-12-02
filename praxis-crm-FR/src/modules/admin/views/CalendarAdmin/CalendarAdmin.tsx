@@ -73,52 +73,49 @@ export const CalendarAdminView: React.FC<{ currentView: AdminView; onNavigate: (
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    Promise.allSettled([visitadorService.list(), visitaService.list()])
-      .then(async ([vr, vir]) => {
+    Promise.allSettled([
+      visitadorService.list(),
+      visitaService.list({ sinFirma: true }),
+      personaService.list(),
+      institucionService.list(),
+    ])
+      .then(([vr, vir, pr, ir]) => {
         if (cancelled) return
         const vds: VisitadorBE[] = vr.status === 'fulfilled' && Array.isArray(vr.value) ? vr.value : []
         const vis: VisitaBE[] = vir.status === 'fulfilled' && Array.isArray(vir.value) ? vir.value : []
+        const personas = pr.status === 'fulfilled' && Array.isArray(pr.value) ? pr.value : []
+        const instituciones = ir.status === 'fulfilled' && Array.isArray(ir.value) ? ir.value : []
         setVisitadores(vds)
 
-        // Enriquecer destino (médico o institución) con caché para no saturar la API
+        const visitadorMap = new Map<number, VisitadorBE>()
+        for (const vd of vds) visitadorMap.set(vd.persona_id, vd)
+
         const personaCache = new Map<number, string>()
         const personaSexo = new Map<number, string>()
+        for (const p of personas) {
+          const n = `${p.nombre} ${p.primer_apellido}${p.segundo_apellido ? ' ' + p.segundo_apellido : ''}`.trim()
+          personaCache.set(p.id, n || `Médico ${p.id}`)
+          personaSexo.set(p.id, p.sexo || '')
+        }
+
         const instCache = new Map<number, { nombre: string; detalle: string }>()
-        const getPersonaName = async (pid: number): Promise<string> => {
-          if (personaCache.has(pid)) return personaCache.get(pid)!
-          try {
-            const p = await personaService.getById(pid)
-            const n = `${p.nombre} ${p.primer_apellido}${p.segundo_apellido ? ' ' + p.segundo_apellido : ''}`.trim()
-            personaCache.set(pid, n)
-            personaSexo.set(pid, p.sexo || '')
-            return n
-          } catch {
-            personaCache.set(pid, `Médico ${pid}`)
-            return `Médico ${pid}`
-          }
-        };
-        const enriched: EnrichedVisit[] = await Promise.all(vis.map(async (v) => {
-          const vd = vds.find(x => x.persona_id === v.id_visitador)
+        for (const inst of instituciones) {
+          instCache.set(inst.id, { nombre: inst.nombre || `Institución ${inst.id}`, detalle: 'Institución' })
+        }
+
+        const enriched: EnrichedVisit[] = vis.map((v) => {
+          const vd = visitadorMap.get(v.id_visitador)
           let destino = 'Sin destino'
           let detalle = ''
           let sexo = ''
           if (v.id_medico) {
-            const n = await getPersonaName(v.id_medico)
-            sexo = personaSexo.get(v.id_medico) || ''
-            destino = n
+            destino = personaCache.get(v.id_medico) ?? `Médico ${v.id_medico}`
+            sexo = personaSexo.get(v.id_medico) ?? ''
             detalle = 'Médico'
           } else if (v.institucion_id) {
-            if (!instCache.has(v.institucion_id)) {
-              try {
-                const inst = await institucionService.getById(v.institucion_id)
-                instCache.set(v.institucion_id, { nombre: inst.nombre, detalle: 'Institución' })
-              } catch {
-                instCache.set(v.institucion_id, { nombre: `Institución ${v.institucion_id}`, detalle: 'Institución' })
-              }
-            }
-            const inst = instCache.get(v.institucion_id)!
-            destino = inst.nombre
-            detalle = inst.detalle
+            const inst = instCache.get(v.institucion_id)
+            destino = inst?.nombre ?? `Institución ${v.institucion_id}`
+            detalle = inst?.detalle ?? 'Institución'
           }
           return {
             ...v,
@@ -127,8 +124,7 @@ export const CalendarAdminView: React.FC<{ currentView: AdminView; onNavigate: (
             destinoDetalle: detalle,
             medicoSexo: sexo,
           }
-        }))
-        if (cancelled) return
+        })
         setVisitas(enriched)
         setApiStatus(`Conectado a ${ENV.API_URL} — ${vds.length} visitadores, ${enriched.length} visitas`)
       })

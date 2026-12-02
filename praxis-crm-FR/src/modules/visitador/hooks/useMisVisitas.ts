@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authService } from '../../auth/services/auth.service'
+import { storage } from '../../core/lib/storage'
 import { medicoService } from '../../core/services/medico.service'
 import { institucionService } from '../../core/services/institucion.service'
 import { personaService } from '../../core/services/persona.service'
@@ -109,7 +110,9 @@ export function useMisVisitas() {
 
       // visitaService.list() NO lleva .catch(() => []) para que si la red cae
       // o el backend no responde, salte al bloque catch y use el caché semanal.
-      const visitasRaw = await visitaService.list()
+      const visitasRaw = await visitaService.list(
+        miPersona != null ? { idVisitador: miPersona, sinFirma: true } : { sinFirma: true },
+      )
 
       const [ciudadesRaw, miFila, medicosRaw, institucionesRaw, espesRaw] = await Promise.all([
         ciudadService.list().catch(() => []),
@@ -129,12 +132,9 @@ export function useMisVisitas() {
       const mías = (Array.isArray(visitasRaw) ? visitasRaw : []).filter((v) => v.id_visitador === miPersona)
 
       // Solo se resuelven los destinos que las visitas realmente referencian.
-      //
-      // Antes se traía la cartera completa y se pedía la persona de cada uno:
-      // 1888 médicos son 1888 requests, y en la mayoría de los casos ninguno
-      // tenía visita. Además, una visita extraordinaria puede apuntar a un
-      // médico que no está en la cartera del visitador, y con el filtro
-      // anterior ese destino aparecía como "Sin destino".
+      // `/api/medicos` ya devuelve nombre, apellidos, especialidad y ciudad_id
+      // hidratados; solo se consulta `/api/personas/{id}` como respaldo si un
+      // backend antiguo no incluyera el nombre.
       const medicoIds = new Set<number>()
       const instIds = new Set<number>()
       for (const v of mías) {
@@ -147,28 +147,41 @@ export function useMisVisitas() {
 
       const destinoPorMedico = new Map<number, DestinoInfo>()
       const medicos = (Array.isArray(medicosRaw) ? medicosRaw : []).filter((m) => medicoIds.has(m.persona_id))
-      await Promise.all(
-        medicos.map(async (m) => {
-          const p = await personaService.getById(m.persona_id).catch(() => null)
-          const nombre = p
-            ? [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim()
-            : `Médico ${m.matricula || m.persona_id}`
-          const ubicaciones = normalizeUbicaciones(m.direccion)
-          const conPin = primeraConCoords(ubicaciones)
-          destinoPorMedico.set(m.persona_id, {
-            id: m.persona_id,
-            tipo: 'medico',
-            nombre,
-            subtitulo: espDe.get(m.especialidad_id) ?? '',
-            direccion: hospitalFromDireccion(m.direccion) || 'Sin institución',
-            particular: !!m.es_particular,
-            ciudadId: p?.ciudad_id ?? null,
-            coords: conPin?.coords ?? null,
-            ubicacionIds: ubicaciones.map((u) => u.id),
-            ubicacionElegida: conPin?.id ?? null,
-          })
-        }),
-      )
+      const medicosSinNombre = medicos.filter((m) => !m.nombre)
+      const personasFallback = new Map<number, { nombre: string; ciudadId: number | null }>()
+      if (medicosSinNombre.length > 0) {
+        await Promise.all(
+          medicosSinNombre.map(async (m) => {
+            const p = await personaService.getById(m.persona_id).catch(() => null)
+            if (p) {
+              personasFallback.set(m.persona_id, {
+                nombre: [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim(),
+                ciudadId: p.ciudad_id ?? null,
+              })
+            }
+          }),
+        )
+      }
+
+      for (const m of medicos) {
+        const fb = personasFallback.get(m.persona_id)
+        const nombreHydrated = [m.nombre, m.primer_apellido, m.segundo_apellido].filter(Boolean).join(' ').trim()
+        const nombre = nombreHydrated || fb?.nombre || `Médico ${m.matricula || m.persona_id}`
+        const ubicaciones = normalizeUbicaciones(m.direccion)
+        const conPin = primeraConCoords(ubicaciones)
+        destinoPorMedico.set(m.persona_id, {
+          id: m.persona_id,
+          tipo: 'medico',
+          nombre,
+          subtitulo: m.especialidad || espDe.get(m.especialidad_id) || '',
+          direccion: hospitalFromDireccion(m.direccion) || 'Sin institución',
+          particular: !!m.es_particular,
+          ciudadId: m.ciudad_id ?? fb?.ciudadId ?? null,
+          coords: conPin?.coords ?? null,
+          ubicacionIds: ubicaciones.map((u) => u.id),
+          ubicacionElegida: conPin?.id ?? null,
+        })
+      }
 
       const destinoPorInst = new Map<number, DestinoInfo>()
       ;(Array.isArray(institucionesRaw) ? institucionesRaw : [])
@@ -268,7 +281,9 @@ export function useMisVisitas() {
       setVisitas(aplicarOutboxSobreVisitas(resueltas))
     } catch (err) {
       console.warn('[useMisVisitas] Modo sin conexión — usando pack semanal en caché', err)
-      const pack = leerPackSemanal()
+      const cachedUser = storage.getUser() as { persona_id?: number } | null
+      const cachedPersonaId = typeof cachedUser?.persona_id === 'number' ? cachedUser.persona_id : null
+      const pack = leerPackSemanal(cachedPersonaId)
       if (pack) {
         setMiCiudad(pack.miCiudad)
         setVisitas(aplicarOutboxSobreVisitas(pack.visitas))

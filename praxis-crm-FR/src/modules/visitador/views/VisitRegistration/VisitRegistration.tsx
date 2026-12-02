@@ -100,10 +100,13 @@ export const VisitRegistrationView: React.FC<Props> = ({ onNavigate, currentView
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const me = await authService.getMe().catch(() => null)
-      const medicosRaw = await medicoService.list().catch(() => [])
-      const instRaw = await institucionService.list().catch(() => [])
-      const espesRaw = await especialidadService.list().catch(() => [])
+      const [me, medicosRaw, instRaw, espesRaw, personasRaw] = await Promise.all([
+        authService.getMe().catch(() => null),
+        medicoService.list().catch(() => []),
+        institucionService.list().catch(() => []),
+        especialidadService.list().catch(() => []),
+        personaService.list().catch(() => []),
+      ])
       if (cancelled) return
 
       const yo = me?.persona_id ?? null
@@ -111,58 +114,49 @@ export const VisitRegistrationView: React.FC<Props> = ({ onNavigate, currentView
       const espDe = new Map<number, string>()
       if (Array.isArray(espesRaw)) espesRaw.forEach((es) => espDe.set(es.id, es.nombre))
 
-      // Nombres de los visitadores de la cartera, solo los que aparecen. Son
-      // pocos, así que traerlos de a uno es barato.
-      const visitadores = new Map<number, string>()
-      const tutorDeNombre = async (id: number): Promise<string> => {
-        if (visitadores.has(id)) return visitadores.get(id)!
-        const p = await personaService.getById(id).catch(() => null)
-        const nombre = p ? [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim() : ''
-        visitadores.set(id, nombre || 'Visitador sin nombre')
-        return visitadores.get(id)!
+      const personaNombre = new Map<number, string>()
+      if (Array.isArray(personasRaw)) {
+        for (const p of personasRaw) {
+          const full = [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim()
+          if (full) personaNombre.set(p.id, full)
+        }
       }
 
-      const medicos: DestinoExtra[] = await Promise.all(
-        (Array.isArray(medicosRaw) ? medicosRaw : []).map(async (b) => {
-          const p = await personaService.getById(b.persona_id).catch(() => null)
-          const nombre = p
-            ? [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim()
-            : `Médico ${b.matricula || b.persona_id}`
-          const ubi = normalizeUbicaciones(b.direccion)
-          const visitadorNombre = b.visitador_id ? await tutorDeNombre(b.visitador_id) : ''
-          return {
-            key: `medico-${b.persona_id}`,
-            tipo: 'medico' as const,
-            id: b.persona_id,
-            nombre,
-            especialidad: espDe.get(b.especialidad_id) ?? '',
-            hospital: ubi[0]?.direccion || '',
-            visitadorAsignado: visitadorNombre || null,
-            ubicaciones: ubi.length > 0
-              ? ubi.map((u) => ({ id: u.id, direccion: u.direccion, detalle: u.detalle, coords: u.coords }))
-              : [{ id: 'u1', direccion: 'Sin dirección', detalle: '', coords: null }],
-          }
-        }),
-      )
+      const medicos: DestinoExtra[] = (Array.isArray(medicosRaw) ? medicosRaw : []).map((b) => {
+        const nombreHydrated = [b.nombre, b.primer_apellido, b.segundo_apellido].filter(Boolean).join(' ').trim()
+        const nombre = nombreHydrated || personaNombre.get(b.persona_id) || `Médico ${b.matricula || b.persona_id}`
+        const ubi = normalizeUbicaciones(b.direccion)
+        const visitadorNombre = b.visitador_nombre || (b.visitador_id ? personaNombre.get(b.visitador_id) ?? '' : '')
+        return {
+          key: `medico-${b.persona_id}`,
+          tipo: 'medico' as const,
+          id: b.persona_id,
+          nombre,
+          especialidad: b.especialidad || espDe.get(b.especialidad_id) || '',
+          hospital: ubi[0]?.direccion || '',
+          visitadorAsignado: visitadorNombre || null,
+          ubicaciones: ubi.length > 0
+            ? ubi.map((u) => ({ id: u.id, direccion: u.direccion, detalle: u.detalle, coords: u.coords }))
+            : [{ id: 'u1', direccion: 'Sin dirección', detalle: '', coords: null }],
+        }
+      })
 
-      const instituciones: DestinoExtra[] = await Promise.all(
-        (Array.isArray(instRaw) ? instRaw : []).map(async (i) => {
-          const ubi = normalizeUbicaciones(i.direccion)
-          const visitadorNombre = i.visitador_id ? await tutorDeNombre(i.visitador_id) : ''
-          return {
-            key: `institucion-${i.id}`,
-            tipo: 'institucion' as const,
-            id: i.id,
-            nombre: i.nombre || `Institución ${i.id}`,
-            especialidad: i.tipo_contrato || 'Institución',
-            hospital: firstDireccionTexto(i.direccion) || '',
-            visitadorAsignado: visitadorNombre || null,
-            ubicaciones: ubi.length > 0
-              ? ubi.map((u) => ({ id: u.id, direccion: u.direccion, detalle: u.detalle, coords: u.coords }))
-              : [{ id: 'u1', direccion: firstDireccionTexto(i.direccion) || 'Sin dirección', detalle: '', coords: null }],
-          }
-        }),
-      )
+      const instituciones: DestinoExtra[] = (Array.isArray(instRaw) ? instRaw : []).map((i) => {
+        const ubi = normalizeUbicaciones(i.direccion)
+        const visitadorNombre = i.visitador_id ? personaNombre.get(i.visitador_id) ?? '' : ''
+        return {
+          key: `institucion-${i.id}`,
+          tipo: 'institucion' as const,
+          id: i.id,
+          nombre: i.nombre || `Institución ${i.id}`,
+          especialidad: i.tipo_contrato || 'Institución',
+          hospital: firstDireccionTexto(i.direccion) || '',
+          visitadorAsignado: visitadorNombre || null,
+          ubicaciones: ubi.length > 0
+            ? ubi.map((u) => ({ id: u.id, direccion: u.direccion, detalle: u.detalle, coords: u.coords }))
+            : [{ id: 'u1', direccion: firstDireccionTexto(i.direccion) || 'Sin dirección', detalle: '', coords: null }],
+        }
+      })
 
       const todos = [...medicos, ...instituciones]
       if (!cancelled) setDestinos(todos)

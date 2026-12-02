@@ -24,6 +24,8 @@ export type MedicoBE = {
   segundo_apellido?: string | null
   especialidad?: string
   sexo?: string
+  ciudad_id?: number | null
+  visitador_nombre?: string | null
 }
 
 // `direccion` y `notas` son columnas JSONB: hay que mandar el objeto/array

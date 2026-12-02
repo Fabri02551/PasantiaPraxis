@@ -1,4 +1,5 @@
 import { ApiError } from '../../core/lib/api'
+import { storage } from '../../core/lib/storage'
 import type { Ciudad } from '../../core/services/ciudad.service'
 import type { LaboratorioPrecioBE } from '../../core/services/laboratorio.service'
 import {
@@ -251,7 +252,11 @@ export function leerOutbox(): OutboxVisitaItem[] {
   }
 }
 
-function escribirOutbox(items: OutboxVisitaItem[]) {
+export function estaEnOutbox(visitaId: number): boolean {
+  return leerOutbox().some((x) => x.visitaId === visitaId)
+}
+
+function escribirOutbox(items: OutboxVisitaItem[]): boolean {
   try {
     if (items.length === 0) {
       localStorage.removeItem(OUTBOX_KEY)
@@ -259,15 +264,31 @@ function escribirOutbox(items: OutboxVisitaItem[]) {
       localStorage.setItem(OUTBOX_KEY, JSON.stringify(items))
     }
     emitirCambio()
+    return true
   } catch {
-    /* ignore */
+    // Si la cuota del dispositivo está llena, liberar cachés regenerables y reintentar
+    try {
+      localStorage.removeItem(PRECIOS_KEY)
+      localStorage.removeItem(COTIZ_DRAFT_KEY)
+      if (items.length === 0) {
+        localStorage.removeItem(OUTBOX_KEY)
+      } else {
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify(items))
+      }
+      emitirCambio()
+      return true
+    } catch {
+      return false
+    }
   }
 }
 
-export function encolarVisitaCompletada(item: OutboxVisitaItem) {
+export function encolarVisitaCompletada(item: OutboxVisitaItem): boolean {
   const actual = leerOutbox().filter((x) => x.visitaId !== item.visitaId)
   actual.push(item)
-  escribirOutbox(actual)
+  if (!escribirOutbox(actual)) {
+    return false
+  }
   limpiarCotizacionLocal(item.visitaId)
 
   // Marcar también dentro del pack local para reflejarla como completada de inmediato
@@ -289,6 +310,7 @@ export function encolarVisitaCompletada(item: OutboxVisitaItem) {
       /* ignore */
     }
   }
+  return true
 }
 
 /** Aplica sobre una lista de visitas el estado de las que están en cola pendiente de subir. */
@@ -347,17 +369,34 @@ export function sincronizarVisitasPendientes(): Promise<{
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return { sincronizadas: 0, pendientes: leerOutbox().length }
     }
+    if (!storage.getToken()) {
+      return { sincronizadas: 0, pendientes: leerOutbox().length }
+    }
 
     const cola = leerOutbox()
     if (cola.length === 0) {
       return { sincronizadas: 0, pendientes: 0 }
     }
 
+    const currentUser = storage.getUser() as { persona_id?: number } | null
+    const currentPersonaId =
+      typeof currentUser?.persona_id === 'number' ? currentUser.persona_id : null
+
     let sincronizadas = 0
     const restantes: OutboxVisitaItem[] = []
 
     for (let i = 0; i < cola.length; i++) {
       const item = cola[i]
+      // Aislamiento entre cuentas: si otro visitador inició sesión en el mismo
+      // dispositivo, conservar la visita en cola hasta que vuelva su dueño.
+      if (
+        item.personaId != null &&
+        currentPersonaId != null &&
+        item.personaId !== currentPersonaId
+      ) {
+        restantes.push(item)
+        continue
+      }
       try {
         // Guard de idempotencia: verificar si ya quedó registrada en un intento previo
         const remota = await visitaService.getById(item.visitaId).catch((err) => {

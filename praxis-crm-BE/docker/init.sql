@@ -117,6 +117,8 @@ CREATE TABLE medico (
 
 CREATE INDEX idx_medico_especialidad ON medico(especialidad_id);
 CREATE INDEX idx_medico_codigo ON medico(codigo);
+CREATE INDEX idx_medico_visitador ON medico(visitador_id);
+CREATE INDEX idx_medico_status ON medico(status);
 
 -- ============================================================
 -- Accion
@@ -202,6 +204,8 @@ CREATE INDEX idx_vm_medico ON visita(id_medico);
 CREATE INDEX idx_vm_institucion ON visita(institucion_id);
 CREATE INDEX idx_vm_fecha ON visita(fecha_visita);
 CREATE INDEX idx_vm_fecha_tentativa ON visita(fecha_visita_tentativa);
+CREATE INDEX idx_visita_registrada ON visita(registrada);
+CREATE INDEX idx_visita_visitador_estado_tentativa ON visita(id_visitador, estado, fecha_visita_tentativa);
 
 -- ============================================================
 -- Users (auth JWT) - hereda datos de persona

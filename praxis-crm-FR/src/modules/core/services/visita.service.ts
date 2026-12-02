@@ -122,9 +122,22 @@ export type RegistrarVisitaPayload = {
   duracion?: number
 }
 
+export type ListVisitasParams = {
+  idVisitador?: number
+  idMedico?: number
+  sinFirma?: boolean
+}
+
 export const visitaService = {
   // GET autenticado (admin/admin o visitador): lista de visitas.
-  list: () => apiClient.get<VisitaBE[]>('/api/visitas'),
+  list: (params?: ListVisitasParams) => {
+    const q = new URLSearchParams()
+    if (params?.idVisitador != null) q.set('id_visitador', String(params.idVisitador))
+    if (params?.idMedico != null) q.set('id_medico', String(params.idMedico))
+    if (params?.sinFirma) q.set('sin_firma', '1')
+    const qs = q.toString()
+    return apiClient.get<VisitaBE[]>(qs ? `/api/visitas?${qs}` : '/api/visitas')
+  },
   getById: (id: number) => apiClient.get<VisitaBE>(`/api/visitas/${id}`),
   // POST abierto a visitador: la API fuerza id_visitador = persona_id del token.
   crear: (payload: CrearVisitaPayload) => apiClient.post<VisitaBE>('/api/visitas', payload),

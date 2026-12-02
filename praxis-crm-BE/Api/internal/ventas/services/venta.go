@@ -15,28 +15,64 @@ import (
 )
 
 const (
-	cacheTTL          = 60 * time.Second
-	detalleParalelo   = 8
+	cacheTTL          = 3 * time.Minute
+	staleCacheTTL     = 30 * time.Minute
+	errorCacheTTL     = 20 * time.Second
+	itemsCacheTTL     = 20 * time.Minute
+	detalleParalelo   = 24
 	maxAdvertencias   = 8
 	mensajeSinDetalle = "el microservicio de ventas no respondió; se muestra el cálculo de respaldo del CRM"
 )
 
 type cacheItem struct {
+	expira      time.Time
+	staleExpira time.Time
+	data        models.Analitica
+}
+
+type itemsCacheEntry struct {
 	expira time.Time
-	data   models.Analitica
+	items  []models.OrderItem
+}
+
+type inflightCall struct {
+	done chan struct{}
+	data models.Analitica
 }
 
 type VentaService struct {
-	client *client.Client
-	mu     sync.Mutex
-	cache  map[string]cacheItem
+	client     *client.Client
+	mu         sync.Mutex
+	cache      map[string]cacheItem
+	itemsCache map[int64]itemsCacheEntry
+	inflight   map[string]*inflightCall
+	refreshing map[string]bool
 }
 
 func NewVentaService(c *client.Client) *VentaService {
 	return &VentaService{
-		client: c,
-		cache:  make(map[string]cacheItem),
+		client:     c,
+		cache:      make(map[string]cacheItem),
+		itemsCache: make(map[int64]itemsCacheEntry),
+		inflight:   make(map[string]*inflightCall),
+		refreshing: make(map[string]bool),
 	}
+}
+
+// Prewarm precarga en segundo plano las órdenes e ítems recientes al iniciar la
+// API para que la primera apertura de Dashboard/Gráficos responda al instante.
+func (s *VentaService) Prewarm() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		now := time.Now()
+		desde := time.Date(now.Year(), now.Month()-17, 1, 0, 0, 0, 0, time.UTC)
+		hasta := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 999999999, time.UTC)
+		res := s.Analitica(ctx, models.Filtros{Desde: &desde, Hasta: &hasta})
+		if res.Disponible {
+			log.Printf("[ventas] precarga completada: %d órdenes en caché", len(res.Ordenes))
+		}
+	}()
 }
 
 // Analitica devuelve las órdenes del rango solicitado con sus ítems. Si el
@@ -44,20 +80,81 @@ func NewVentaService(c *client.Client) *VentaService {
 // frontend use su respaldo local en vez de dejar los tableros en cero.
 func (s *VentaService) Analitica(ctx context.Context, filtros models.Filtros) models.Analitica {
 	key := cacheKey(filtros)
+	now := time.Now()
 
 	s.mu.Lock()
-	if item, ok := s.cache[key]; ok && time.Now().Before(item.expira) {
-		s.mu.Unlock()
-		return item.data
+	if item, ok := s.cache[key]; ok {
+		if now.Before(item.expira) {
+			s.mu.Unlock()
+			return item.data
+		}
+		// Stale-while-revalidate: devolver datos recientes al instante y refrescar en segundo plano.
+		if item.data.Disponible && now.Before(item.staleExpira) {
+			data := item.data
+			if !s.refreshing[key] {
+				s.refreshing[key] = true
+				go func() {
+					bgCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+					defer cancel()
+					fresh := s.cargar(bgCtx, filtros)
+					s.mu.Lock()
+					delete(s.refreshing, key)
+					if fresh.Disponible {
+						t := time.Now()
+						s.cache[key] = cacheItem{
+							expira:      t.Add(cacheTTL),
+							staleExpira: t.Add(staleCacheTTL),
+							data:        fresh,
+						}
+					}
+					s.mu.Unlock()
+				}()
+			}
+			s.mu.Unlock()
+			return data
+		}
 	}
+	if call, ok := s.inflight[key]; ok {
+		s.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.data
+		case <-ctx.Done():
+			return models.Analitica{
+				Fuente:      "sales",
+				Actualizado: time.Now().UTC(),
+				Desde:       filtros.Desde,
+				Hasta:       filtros.Hasta,
+				Ordenes:     make([]models.Orden, 0),
+				Error:       mensajeSinDetalle,
+			}
+		}
+	}
+	call := &inflightCall{done: make(chan struct{})}
+	s.inflight[key] = call
 	s.mu.Unlock()
 
 	data := s.cargar(ctx, filtros)
-	if data.Disponible {
-		s.mu.Lock()
-		s.cache[key] = cacheItem{expira: time.Now().Add(cacheTTL), data: data}
-		s.mu.Unlock()
+
+	t := time.Now()
+	ttl := cacheTTL
+	staleTTL := staleCacheTTL
+	if !data.Disponible {
+		ttl = errorCacheTTL
+		staleTTL = errorCacheTTL
 	}
+
+	s.mu.Lock()
+	s.cache[key] = cacheItem{
+		expira:      t.Add(ttl),
+		staleExpira: t.Add(staleTTL),
+		data:        data,
+	}
+	call.data = data
+	delete(s.inflight, key)
+	close(call.done)
+	s.mu.Unlock()
+
 	return data
 }
 
@@ -92,47 +189,73 @@ func (s *VentaService) cargar(ctx context.Context, filtros models.Filtros) model
 
 	filtradas := filtrarYOrdenarOrdenes(ordenes, filtros)
 
-	// La lista de ventas no incluye los ítems: se piden en paralelo y con un
-	// límite de concurrencia para no saturar al microservicio. Si una orden
-	// falla, se conserva la cabecera (monto total) y se registra la advertencia.
-	type resultado struct {
-		indice int
-		items  []models.OrderItem
-		err    error
-	}
-	sem := make(chan struct{}, detalleParalelo)
-	salida := make(chan resultado, len(filtradas))
-	var wg sync.WaitGroup
-
+	// La lista de ventas no incluye los ítems: se reutiliza caché por orden
+	// cuando existe y solo se piden en paralelo los faltantes.
+	now := time.Now()
+	pendientes := make([]int, 0, len(filtradas))
+	s.mu.Lock()
 	for i := range filtradas {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			detalle, err := s.client.ObtenerOrden(ctx, filtradas[i].IDOrden)
-			if err != nil {
-				salida <- resultado{indice: i, err: err}
-				return
-			}
-			salida <- resultado{indice: i, items: detalle.Items}
-		}(i)
-	}
-
-	go func() {
-		wg.Wait()
-		close(salida)
-	}()
-
-	for r := range salida {
-		if r.err != nil {
-			if len(out.Advertencias) < maxAdvertencias {
-				out.Advertencias = append(out.Advertencias, fmt.Sprintf("orden %d: %v", filtradas[r.indice].IDOrden, r.err))
-			}
-			continue
+		if entry, ok := s.itemsCache[filtradas[i].IDOrden]; ok && now.Before(entry.expira) {
+			filtradas[i].Items = entry.items
+		} else {
+			pendientes = append(pendientes, i)
 		}
-		filtradas[r.indice].Items = r.items
+	}
+	s.mu.Unlock()
+
+	if len(pendientes) > 0 {
+		type resultado struct {
+			indice int
+			items  []models.OrderItem
+			err    error
+		}
+		sem := make(chan struct{}, detalleParalelo)
+		salida := make(chan resultado, len(pendientes))
+		var wg sync.WaitGroup
+
+		for _, idx := range pendientes {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				detalle, err := s.client.ObtenerOrden(ctx, filtradas[i].IDOrden)
+				if err != nil {
+					salida <- resultado{indice: i, err: err}
+					return
+				}
+				salida <- resultado{indice: i, items: detalle.Items}
+			}(idx)
+		}
+
+		go func() {
+			wg.Wait()
+			close(salida)
+		}()
+
+		expiraItems := time.Now().Add(itemsCacheTTL)
+		nuevosItems := make(map[int64]itemsCacheEntry, len(pendientes))
+		for r := range salida {
+			if r.err != nil {
+				if len(out.Advertencias) < maxAdvertencias {
+					out.Advertencias = append(out.Advertencias, fmt.Sprintf("orden %d: %v", filtradas[r.indice].IDOrden, r.err))
+				}
+				continue
+			}
+			filtradas[r.indice].Items = r.items
+			nuevosItems[filtradas[r.indice].IDOrden] = itemsCacheEntry{
+				expira: expiraItems,
+				items:  r.items,
+			}
+		}
+		if len(nuevosItems) > 0 {
+			s.mu.Lock()
+			for id, entry := range nuevosItems {
+				s.itemsCache[id] = entry
+			}
+			s.mu.Unlock()
+		}
 	}
 
 	sort.SliceStable(filtradas, func(i, j int) bool {
@@ -250,6 +373,7 @@ func (s *VentaService) MapERPMedico(ctx context.Context, erpID, crmMedicoID int6
 func (s *VentaService) clearCache() {
 	s.mu.Lock()
 	clear(s.cache)
+	clear(s.itemsCache)
 	s.mu.Unlock()
 }
 

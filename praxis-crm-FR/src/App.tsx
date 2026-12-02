@@ -1,40 +1,110 @@
-import { useEffect, useState, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useState, useCallback } from 'react'
 import { storage } from './modules/core/lib/storage'
 import { Toast } from './modules/core/components/Toast/Toast'
 import { AutoUpdater } from './modules/core/components/AutoUpdater/AutoUpdater'
 import { OfflineSyncBar } from './modules/visitador/components/OfflineSyncBar/OfflineSyncBar'
 import { leerOutbox } from './modules/visitador/lib/offlineVisitas'
+// Vistas críticas (auth + flujo offline del visitador: Ruta del Día, Calendario y Completar Visita)
+// se mantienen en el bundle principal para garantizar operación 100% sin conexión.
 import { LoginForm } from './modules/auth/views/Login/Login'
 import { ForgotPasswordView } from './modules/auth/views/ForgotPassword/ForgotPassword'
 import { ResetPasswordView } from './modules/auth/views/ResetPassword/ResetPassword'
 import { VisitadorHome } from './modules/visitador/views/Home/Home'
-import { VisitRegistrationView } from './modules/visitador/views/VisitRegistration/VisitRegistration'
 import { CalendarView } from './modules/visitador/views/Calendar/Calendar'
-import { ProfileView } from './modules/visitador/views/Profile/Profile'
-import { NotificationsView } from './modules/visitador/views/Notifications/Notifications'
-import { MedicosView } from './modules/visitador/views/Medicos/Medicos'
-import { InstitucionesView } from './modules/visitador/views/Instituciones/Instituciones'
-import { AdminDashboard } from './modules/admin/views/Dashboard/Dashboard'
-import { VisitadoresView } from './modules/admin/views/Visitadores/Visitadores'
-import { AdministradoresView } from './modules/admin/views/Administradores/Administradores'
-import { GraficosView } from './modules/admin/views/Graficos/Graficos'
-import { VentasView } from './modules/admin/views/Ventas/Ventas'
-import { LaboratoriosView } from './modules/admin/views/Laboratorios/Laboratorios'
-import { CalendarAdminView } from './modules/admin/views/CalendarAdmin/CalendarAdmin'
-import { InstitucionesView as InstitucionesAdminView } from './modules/admin/views/Instituciones/Instituciones'
-import { MedicosAdminView } from './modules/admin/views/MedicosAdmin/MedicosAdmin'
-import { VisitasAdminView } from './modules/admin/views/VisitasAdmin/VisitasAdmin'
-import { EspecialidadesView } from './modules/admin/views/Especialidades/Especialidades'
-import { AdminComentariosView } from './modules/admin/views/Comentarios/AdminComentarios'
-import { CarteraAdminView } from './modules/admin/views/CarteraAdmin/CarteraAdmin'
-import { ReportesView } from './modules/admin/views/Reportes/Reportes'
-import { VisitadorComentariosView } from './modules/visitador/views/Comentarios/Comentarios'
-import { PlanificadorView } from './modules/visitador/views/Planificador/Planificador'
-import { PlanificadorAnualVisitadorView } from './modules/visitador/views/PlanificadorAnual/PlanificadorAnual'
-import { HistorialView } from './modules/visitador/views/Historial/Historial'
-import { CarteraView } from './modules/visitador/views/Cartera/Cartera'
 import { CompletarVisitaView, type VisitaACompletar } from './modules/visitador/views/CompletarVisita/CompletarVisita'
 import type { AdminView } from './modules/admin/components/AdminSidebar/AdminSidebar'
+
+// Vistas pesadas o de administración: carga diferida por chunk para acelerar arranque inicial
+const VisitRegistrationView = lazy(() =>
+  import('./modules/visitador/views/VisitRegistration/VisitRegistration').then((m) => ({ default: m.VisitRegistrationView })),
+)
+const ProfileView = lazy(() =>
+  import('./modules/visitador/views/Profile/Profile').then((m) => ({ default: m.ProfileView })),
+)
+const NotificationsView = lazy(() =>
+  import('./modules/visitador/views/Notifications/Notifications').then((m) => ({ default: m.NotificationsView })),
+)
+const MedicosView = lazy(() =>
+  import('./modules/visitador/views/Medicos/Medicos').then((m) => ({ default: m.MedicosView })),
+)
+const InstitucionesView = lazy(() =>
+  import('./modules/visitador/views/Instituciones/Instituciones').then((m) => ({ default: m.InstitucionesView })),
+)
+const VisitadorComentariosView = lazy(() =>
+  import('./modules/visitador/views/Comentarios/Comentarios').then((m) => ({ default: m.VisitadorComentariosView })),
+)
+const PlanificadorView = lazy(() =>
+  import('./modules/visitador/views/Planificador/Planificador').then((m) => ({ default: m.PlanificadorView })),
+)
+const PlanificadorAnualVisitadorView = lazy(() =>
+  import('./modules/visitador/views/PlanificadorAnual/PlanificadorAnual').then((m) => ({ default: m.PlanificadorAnualVisitadorView })),
+)
+const HistorialView = lazy(() =>
+  import('./modules/visitador/views/Historial/Historial').then((m) => ({ default: m.HistorialView })),
+)
+const CarteraView = lazy(() =>
+  import('./modules/visitador/views/Cartera/Cartera').then((m) => ({ default: m.CarteraView })),
+)
+
+const AdminDashboard = lazy(() =>
+  import('./modules/admin/views/Dashboard/Dashboard').then((m) => ({ default: m.AdminDashboard })),
+)
+const VisitadoresView = lazy(() =>
+  import('./modules/admin/views/Visitadores/Visitadores').then((m) => ({ default: m.VisitadoresView })),
+)
+const AdministradoresView = lazy(() =>
+  import('./modules/admin/views/Administradores/Administradores').then((m) => ({ default: m.AdministradoresView })),
+)
+const GraficosView = lazy(() =>
+  import('./modules/admin/views/Graficos/Graficos').then((m) => ({ default: m.GraficosView })),
+)
+const VentasView = lazy(() =>
+  import('./modules/admin/views/Ventas/Ventas').then((m) => ({ default: m.VentasView })),
+)
+const LaboratoriosView = lazy(() =>
+  import('./modules/admin/views/Laboratorios/Laboratorios').then((m) => ({ default: m.LaboratoriosView })),
+)
+const CalendarAdminView = lazy(() =>
+  import('./modules/admin/views/CalendarAdmin/CalendarAdmin').then((m) => ({ default: m.CalendarAdminView })),
+)
+const InstitucionesAdminView = lazy(() =>
+  import('./modules/admin/views/Instituciones/Instituciones').then((m) => ({ default: m.InstitucionesView })),
+)
+const MedicosAdminView = lazy(() =>
+  import('./modules/admin/views/MedicosAdmin/MedicosAdmin').then((m) => ({ default: m.MedicosAdminView })),
+)
+const VisitasAdminView = lazy(() =>
+  import('./modules/admin/views/VisitasAdmin/VisitasAdmin').then((m) => ({ default: m.VisitasAdminView })),
+)
+const EspecialidadesView = lazy(() =>
+  import('./modules/admin/views/Especialidades/Especialidades').then((m) => ({ default: m.EspecialidadesView })),
+)
+const AdminComentariosView = lazy(() =>
+  import('./modules/admin/views/Comentarios/AdminComentarios').then((m) => ({ default: m.AdminComentariosView })),
+)
+const CarteraAdminView = lazy(() =>
+  import('./modules/admin/views/CarteraAdmin/CarteraAdmin').then((m) => ({ default: m.CarteraAdminView })),
+)
+const ReportesView = lazy(() =>
+  import('./modules/admin/views/Reportes/Reportes').then((m) => ({ default: m.ReportesView })),
+)
+
+const ViewLoadingFallback = () => (
+  <div
+    style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: '#f4f6f9',
+      color: '#6b7a99',
+      fontSize: 14,
+      fontWeight: 600,
+    }}
+  >
+    Cargando vista…
+  </div>
+)
 
 type View =
   | 'login'
@@ -220,7 +290,7 @@ function App() {
       <AutoUpdater />
       {esVistaVisitador && <OfflineSyncBar onSyncedToast={handleSyncedToast} />}
       {sessionToast && <Toast message={sessionToast.msg} type={sessionToast.type} onClose={() => setSessionToast(null)} />}
-      {content}
+      <Suspense fallback={<ViewLoadingFallback />}>{content}</Suspense>
     </>
   )
 }

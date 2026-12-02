@@ -123,25 +123,42 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
       const data = await medicoService.page({ page: pageNum, limit: PAGE_SIZE, q: q || undefined })
       const items = Array.isArray(data.items) ? data.items : []
 
-      const visitorIds = [...new Set(items.map((b) => b.visitador_id).filter((x): x is number => x != null))]
-      const visitorEntries = await Promise.all(
-        visitorIds.map(async (id) => [id, await personaService.getById(id).catch(() => null)] as const),
-      )
+      const visitorIdsFaltantes = [
+        ...new Set(
+          items
+            .filter((b) => b.visitador_id != null && !b.visitador_nombre)
+            .map((b) => b.visitador_id as number),
+        ),
+      ]
+      const visitorEntries = visitorIdsFaltantes.length > 0
+        ? await Promise.all(
+            visitorIdsFaltantes.map(async (id) => [id, await personaService.getById(id).catch(() => null)] as const),
+          )
+        : []
       const visitorMap = new Map<number, Persona | null>(visitorEntries)
 
       const mapped: Medico[] = await Promise.all(items.map(async (b) => {
-        let nombre = `Médico ${b.matricula || b.persona_id}`
-        let primerApellido = ''
-        let segundoApellido = ''
-        let sexo: string | undefined
-        try {
-          const p = await personaService.getById(b.persona_id)
-          nombre = p.nombre || nombre
-          primerApellido = p.primer_apellido || ''
-          segundoApellido = p.segundo_apellido || ''
-          sexo = p.sexo || undefined
-        } catch { /* fallback */ }
+        let nombre = b.nombre || ''
+        let primerApellido = b.primer_apellido || ''
+        let segundoApellido = b.segundo_apellido || ''
+        let sexo: string | undefined = b.sexo || undefined
+        if (!nombre) {
+          try {
+            const p = await personaService.getById(b.persona_id)
+            nombre = p.nombre || `Médico ${b.matricula || b.persona_id}`
+            primerApellido = p.primer_apellido || ''
+            segundoApellido = p.segundo_apellido || ''
+            sexo = p.sexo || undefined
+          } catch {
+            nombre = `Médico ${b.matricula || b.persona_id}`
+          }
+        }
         const visitorPersona = b.visitador_id != null ? visitorMap.get(b.visitador_id) ?? null : null
+        const visitadorAsignado =
+          b.visitador_nombre ||
+          (visitorPersona
+            ? [visitorPersona.nombre, visitorPersona.primer_apellido, visitorPersona.segundo_apellido].filter(Boolean).join(' ')
+            : null)
         return {
           id: String(b.persona_id),
           nombre,
@@ -151,9 +168,7 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
           matricula: b.matricula || '',
           especialidad: String(b.especialidad_id ?? 'General'),
           hospital: hospitalFromDireccion(b.direccion) || 'Sin institución',
-          visitadorAsignado: visitorPersona
-            ? [visitorPersona.nombre, visitorPersona.primer_apellido, visitorPersona.segundo_apellido].filter(Boolean).join(' ')
-            : null,
+          visitadorAsignado,
           clasificacion: b.clasificacion ?? 0,
           ubicaciones: normalizeUbicaciones(b.direccion),
         }

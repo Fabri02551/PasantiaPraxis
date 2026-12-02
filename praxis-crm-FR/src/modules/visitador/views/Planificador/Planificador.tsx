@@ -75,14 +75,22 @@ export const PlanificadorView: React.FC<Props> = ({ onNavigate, currentView, onL
     let cancelled = false
     Promise.all([
       authService.getMe(),
-      medicoService.list().catch(() => []),
       institucionService.list().catch(() => []),
       especialidadService.list().catch(() => []),
     ])
-      .then(async ([me, medicosRaw, institucionesRaw, especialidadesRaw]) => {
+      .then(async ([me, institucionesRaw, especialidadesRaw]) => {
         if (cancelled) return
         const yo = me.persona_id
-        const medicosMios = (Array.isArray(medicosRaw) ? medicosRaw : []).filter((m) => m.visitador_id === yo)
+        const medicosMios = yo
+          ? await medicoService.listByVisitador(yo).catch(() =>
+              medicoService
+                .list()
+                .then((list) => (Array.isArray(list) ? list.filter((m) => m.visitador_id === yo) : []))
+                .catch(() => []),
+            )
+          : []
+        if (cancelled) return
+
         const institucionesMias = (Array.isArray(institucionesRaw) ? institucionesRaw : []).filter((i) => i.visitador_id === yo)
         const especialidadDe = new Map<number, string>()
         if (Array.isArray(especialidadesRaw)) {
@@ -90,12 +98,15 @@ export const PlanificadorView: React.FC<Props> = ({ onNavigate, currentView, onL
         }
 
         const medicos: DestinoPlan[] = await Promise.all(medicosMios.map(async (b) => {
-          let nombre = `Médico ${b.matricula || b.persona_id}`
-          try {
-            const p = await personaService.getById(b.persona_id)
-            const apellidos = [p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ')
-            if (p.nombre) nombre = `${p.nombre}${apellidos ? ` ${apellidos}` : ''}`
-          } catch { /* sin persona, queda el fallback */ }
+          let nombre = [b.nombre, b.primer_apellido, b.segundo_apellido].filter(Boolean).join(' ').trim()
+          if (!nombre) {
+            try {
+              const p = await personaService.getById(b.persona_id)
+              const apellidos = [p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ')
+              if (p.nombre) nombre = `${p.nombre}${apellidos ? ` ${apellidos}` : ''}`
+            } catch { /* sin persona, queda el fallback */ }
+          }
+          if (!nombre) nombre = `Médico ${b.matricula || b.persona_id}`
           const ubi = normalizeUbicaciones(b.direccion)
           const ubicaciones: Ubicacion[] = ubi.length > 0
             ? ubi
@@ -107,7 +118,7 @@ export const PlanificadorView: React.FC<Props> = ({ onNavigate, currentView, onL
             key: `medico-${b.persona_id}`,
             id: b.persona_id,
             nombre,
-            subtitulo: especialidadDe.get(b.especialidad_id) ?? String(b.especialidad_id),
+            subtitulo: b.especialidad || especialidadDe.get(b.especialidad_id) || String(b.especialidad_id),
             ubicaciones,
           }
         }))

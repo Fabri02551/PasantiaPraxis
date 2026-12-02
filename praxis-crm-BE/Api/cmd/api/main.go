@@ -72,6 +72,8 @@ func main() {
 	}
 	defer pool.Close()
 
+	database.EnsureIndexes(ctx, pool)
+
 	mux := http.NewServeMux()
 
 	// Health
@@ -152,6 +154,7 @@ func main() {
 	// disponible=false y las vistas usan su respaldo local.
 	ventasClient := ventasclient.NewWithAdminKey(cfg.SalesAPIURL, cfg.SalesAPIKey, cfg.SalesAdminAPIKey, cfg.SalesAPITimeout)
 	ventasSvc := ventassvc.NewVentaService(ventasClient)
+	ventasSvc.Prewarm()
 	ventasHandler := ventashandlers.NewVentaHandler(ventasSvc)
 	ventasroutes.Register(mux, ventasHandler, cfg.JWTSecret)
 

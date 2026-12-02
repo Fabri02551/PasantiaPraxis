@@ -33,6 +33,13 @@ const selectCols = `persona_id, codigo, matricula, especialidad_id, visitador_id
 	COALESCE(direccion, '{}'::jsonb), COALESCE(clasificacion, 0), COALESCE(frecuencia_visita, ''),
 	COALESCE(notas, '{}'::jsonb), status, creado_por, modificado_por, fecha_creacion, ultima_modificacion`
 
+const selectHydratedCols = `m.persona_id, m.codigo, m.matricula, m.especialidad_id, m.visitador_id, m.es_particular,
+	COALESCE(m.direccion, '{}'::jsonb), COALESCE(m.clasificacion, 0), COALESCE(m.frecuencia_visita, ''),
+	COALESCE(m.notas, '{}'::jsonb), m.status, m.creado_por, m.modificado_por, m.fecha_creacion, m.ultima_modificacion,
+	COALESCE(p.nombre, ''), COALESCE(p.primer_apellido, ''), p.segundo_apellido, COALESCE(p.sexo, ''), p.ciudad_id,
+	COALESCE(e.nombre, ''),
+	NULLIF(TRIM(CONCAT_WS(' ', vp.nombre, vp.primer_apellido, vp.segundo_apellido)), '')`
+
 func scanMedico(scan func(dest ...any) error) (*models.Medico, error) {
 	var m models.Medico
 	err := scan(&m.PersonaID, &m.Codigo, &m.Matricula, &m.EspecialidadID, &m.VisitadorID, &m.EsParticular,
@@ -44,23 +51,58 @@ func scanMedico(scan func(dest ...any) error) (*models.Medico, error) {
 	return &m, nil
 }
 
+func scanMedicoHydrated(scan func(dest ...any) error) (*models.Medico, error) {
+	var m models.Medico
+	var nombre, primerApellido, sexo, esp string
+	var segundoApellido, visitadorNombre *string
+	var ciudadID *int
+	err := scan(&m.PersonaID, &m.Codigo, &m.Matricula, &m.EspecialidadID, &m.VisitadorID, &m.EsParticular,
+		&m.Direccion, &m.Clasificacion, &m.FrecuenciaVisita, &m.Notas, &m.Status,
+		&m.CreadoPor, &m.ModificadoPor, &m.FechaCreacion, &m.UltimaModificacion,
+		&nombre, &primerApellido, &segundoApellido, &sexo, &ciudadID, &esp, &visitadorNombre)
+	if err != nil {
+		return nil, err
+	}
+	if nombre != "" {
+		m.Nombre = &nombre
+	}
+	if primerApellido != "" {
+		m.PrimerApellido = &primerApellido
+	}
+	m.SegundoApellido = segundoApellido
+	if sexo != "" {
+		m.Sexo = &sexo
+	}
+	m.CiudadID = ciudadID
+	if esp != "" {
+		m.Especialidad = &esp
+	}
+	m.VisitadorNombre = visitadorNombre
+	return &m, nil
+}
+
 func (r *MedicoRepository) GetAll(ctx context.Context) ([]models.Medico, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT `+selectCols+` FROM medico ORDER BY persona_id`)
+		`SELECT `+selectHydratedCols+`
+		 FROM medico m
+		 LEFT JOIN persona p ON p.id = m.persona_id
+		 LEFT JOIN especialidad e ON e.id = m.especialidad_id
+		 LEFT JOIN persona vp ON vp.id = m.visitador_id
+		 ORDER BY m.persona_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var medicos []models.Medico
+	medicos := make([]models.Medico, 0)
 	for rows.Next() {
-		m, err := scanMedico(rows.Scan)
+		m, err := scanMedicoHydrated(rows.Scan)
 		if err != nil {
 			return nil, err
 		}
 		medicos = append(medicos, *m)
 	}
-	return medicos, nil
+	return medicos, rows.Err()
 }
 
 func (r *MedicoRepository) GetByID(ctx context.Context, personaID int) (*models.Medico, error) {
@@ -79,14 +121,11 @@ func (r *MedicoRepository) GetByID(ctx context.Context, personaID int) (*models.
 // datos personales y especialidad ya resueltos en una única consulta.
 func (r *MedicoRepository) GetByVisitadorID(ctx context.Context, visitadorID int) ([]models.Medico, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT m.persona_id, m.codigo, m.matricula, m.especialidad_id, m.visitador_id, m.es_particular,
-		        COALESCE(m.direccion, '{}'::jsonb), COALESCE(m.clasificacion, 0), COALESCE(m.frecuencia_visita, ''),
-		        COALESCE(m.notas, '{}'::jsonb), m.status, m.creado_por, m.modificado_por, m.fecha_creacion, m.ultima_modificacion,
-		        COALESCE(p.nombre, ''), COALESCE(p.primer_apellido, ''), p.segundo_apellido,
-		        COALESCE(e.nombre, '')
+		`SELECT `+selectHydratedCols+`
 		 FROM medico m
 		 JOIN persona p ON p.id = m.persona_id
 		 LEFT JOIN especialidad e ON e.id = m.especialidad_id
+		 LEFT JOIN persona vp ON vp.id = m.visitador_id
 		 WHERE m.visitador_id = $1 AND m.status = true
 		 ORDER BY p.nombre, p.primer_apellido`, visitadorID,
 	)
@@ -95,25 +134,15 @@ func (r *MedicoRepository) GetByVisitadorID(ctx context.Context, visitadorID int
 	}
 	defer rows.Close()
 
-	var medicos []models.Medico
+	medicos := make([]models.Medico, 0)
 	for rows.Next() {
-		var m models.Medico
-		var nombre, primerApellido, esp string
-		var segundoApellido *string
-		err := rows.Scan(&m.PersonaID, &m.Codigo, &m.Matricula, &m.EspecialidadID, &m.VisitadorID, &m.EsParticular,
-			&m.Direccion, &m.Clasificacion, &m.FrecuenciaVisita, &m.Notas, &m.Status,
-			&m.CreadoPor, &m.ModificadoPor, &m.FechaCreacion, &m.UltimaModificacion,
-			&nombre, &primerApellido, &segundoApellido, &esp)
+		m, err := scanMedicoHydrated(rows.Scan)
 		if err != nil {
 			return nil, err
 		}
-		m.Nombre = &nombre
-		m.PrimerApellido = &primerApellido
-		m.SegundoApellido = segundoApellido
-		m.Especialidad = &esp
-		medicos = append(medicos, m)
+		medicos = append(medicos, *m)
 	}
-	return medicos, nil
+	return medicos, rows.Err()
 }
 
 // GetPage devuelve una página de médicos con el total real de filas (para no
@@ -129,13 +158,15 @@ func (r *MedicoRepository) GetPage(ctx context.Context, page, limit int, q strin
 	}
 
 	rows, err := r.pool.Query(ctx,
-		`SELECT `+selectCols+`, COUNT(*) OVER() AS total
-		 FROM medico
-		 WHERE ($1 = '' OR codigo ILIKE $1 OR matricula ILIKE $1
-		        OR persona_id IN (SELECT p.id FROM persona p
-		          WHERE p.nombre ILIKE $1 OR p.primer_apellido ILIKE $1 OR p.segundo_apellido ILIKE $1)
-		        OR especialidad_id IN (SELECT e.id FROM especialidad e WHERE e.nombre ILIKE $1))
-		 ORDER BY persona_id DESC
+		`SELECT `+selectHydratedCols+`, COUNT(*) OVER() AS total
+		 FROM medico m
+		 LEFT JOIN persona p ON p.id = m.persona_id
+		 LEFT JOIN especialidad e ON e.id = m.especialidad_id
+		 LEFT JOIN persona vp ON vp.id = m.visitador_id
+		 WHERE ($1 = '' OR m.codigo ILIKE $1 OR m.matricula ILIKE $1
+		        OR p.nombre ILIKE $1 OR p.primer_apellido ILIKE $1 OR p.segundo_apellido ILIKE $1
+		        OR e.nombre ILIKE $1)
+		 ORDER BY m.persona_id DESC
 		 LIMIT $2 OFFSET $3`, pattern, limit, offset)
 	if err != nil {
 		return 0, nil, err
@@ -145,7 +176,7 @@ func (r *MedicoRepository) GetPage(ctx context.Context, page, limit int, q strin
 	var total int
 	items := make([]models.Medico, 0, limit)
 	for rows.Next() {
-		m, err := scanMedico(func(dest ...any) error {
+		m, err := scanMedicoHydrated(func(dest ...any) error {
 			return rows.Scan(append(dest, &total)...)
 		})
 		if err != nil {

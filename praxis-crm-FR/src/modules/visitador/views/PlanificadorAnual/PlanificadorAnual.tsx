@@ -21,6 +21,7 @@ interface MedicoCarteraItem {
   codigo: string
   especialidad: string
   ubicaciones: UbicacionMedico[]
+  searchText: string
 }
 
 const SEMANAS: SemanaIdx[] = [1, 2, 3, 4]
@@ -301,16 +302,27 @@ export const PlanificadorAnualVisitadorView: React.FC<Props> = ({
 
         const raw: MedicoBE[] = await medicoService.listByVisitador(myId)
         if (cancelled) return
-        const items: MedicoCarteraItem[] = (Array.isArray(raw) ? raw : []).map((m) => ({
-          personaId: m.persona_id,
-          nombreCompleto:
+        const items: MedicoCarteraItem[] = (Array.isArray(raw) ? raw : []).map((m) => {
+          const nombreCompleto =
             [m.nombre, m.primer_apellido, m.segundo_apellido].filter(Boolean).join(' ').trim() ||
-            `Médico ${m.matricula || m.persona_id}`,
-          matricula: m.matricula || '',
-          codigo: m.codigo || '',
-          especialidad: m.especialidad || espMap[m.especialidad_id] || 'General',
-          ubicaciones: extraerUbicacionesMedico(m.direccion),
-        }))
+            `Médico ${m.matricula || m.persona_id}`
+          const matricula = m.matricula || ''
+          const codigo = m.codigo || ''
+          const especialidad = m.especialidad || espMap[m.especialidad_id] || 'General'
+          const ubicaciones = extraerUbicacionesMedico(m.direccion)
+          const dirTxt = ubicaciones.map((u) => `${u.hospital || ''} ${u.direccion}`).join(' ')
+          return {
+            personaId: m.persona_id,
+            nombreCompleto,
+            matricula,
+            codigo,
+            especialidad,
+            ubicaciones,
+            searchText: normalizarTexto(
+              `${nombreCompleto} ${matricula} ${codigo} ${especialidad} ${dirTxt}`,
+            ),
+          }
+        })
         items.sort((a, b) => a.nombreCompleto.localeCompare(b.nombreCompleto, 'es'))
         setCarteraMedicos(items)
       })
@@ -371,15 +383,7 @@ export const PlanificadorAnualVisitadorView: React.FC<Props> = ({
   const medicosFiltradosPicker = useMemo(() => {
     const q = normalizarTexto(cellQuery)
     if (!q) return carteraMedicos.slice(0, 60)
-    return carteraMedicos
-      .filter((m) => {
-        const dirTxt = m.ubicaciones.map((u) => `${u.hospital || ''} ${u.direccion}`).join(' ')
-        const bolsa = normalizarTexto(
-          `${m.nombreCompleto} ${m.matricula} ${m.codigo} ${m.especialidad} ${dirTxt}`,
-        )
-        return bolsa.includes(q)
-      })
-      .slice(0, 60)
+    return carteraMedicos.filter((m) => m.searchText.includes(q)).slice(0, 60)
   }, [carteraMedicos, cellQuery])
 
   // Cell actions
@@ -589,7 +593,7 @@ export const PlanificadorAnualVisitadorView: React.FC<Props> = ({
             mm,
             medicoId: med.personaId,
             medicoNombre: med.nombreCompleto,
-            institucionId: ubi?.institucion_id ?? null,
+            institucionId: ubi?.institucion_id && ubi.institucion_id > 0 ? ubi.institucion_id : null,
             ubicacionId: ubi?.id ?? null,
             destinoDireccion: formatearSnapshotDireccion(ubi),
             destinoLatitud: ubi?.coords ? ubi.coords[0] : null,

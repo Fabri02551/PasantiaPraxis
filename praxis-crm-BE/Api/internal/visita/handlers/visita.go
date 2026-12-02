@@ -20,7 +20,29 @@ func NewVisitaHandler(svc *services.VisitaService) *VisitaHandler {
 }
 
 func (h *VisitaHandler) GetAll(w http.ResponseWriter, r *http.Request) {
-	visitas, err := h.svc.GetAll(r.Context())
+	q := r.URL.Query()
+	var filter models.VisitaFilter
+	if raw := q.Get("id_visitador"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			response.Error(w, http.StatusBadRequest, "id_visitador inválido")
+			return
+		}
+		filter.IDVisitador = &v
+	}
+	if raw := q.Get("id_medico"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			response.Error(w, http.StatusBadRequest, "id_medico inválido")
+			return
+		}
+		filter.IDMedico = &v
+	}
+	if raw := q.Get("sin_firma"); raw == "1" || raw == "true" {
+		filter.SinFirma = true
+	}
+
+	visitas, err := h.svc.GetAll(r.Context(), filter)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, err.Error())
 		return

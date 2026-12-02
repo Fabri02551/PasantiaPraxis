@@ -18,6 +18,7 @@ import {
   guardarCotizacionLocal,
   leerCotizacionLocal,
   encolarVisitaCompletada,
+  estaEnOutbox,
   exportarFirmaCompacta,
   esErrorDeRed,
 } from '../../lib/offlineVisitas'
@@ -136,6 +137,20 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     setCargando(true)
     setGuardado(false)
     setModoOffline(false)
+
+    setObservaciones('')
+    setExigencias('')
+    setSatisfaccion('')
+    setHasSignature(false)
+    setDestinoCoords(null)
+    setDestinoUbicacionId(null)
+    setDestinoDireccion('')
+    setRows([])
+    setDisponibles([])
+    setBusqueda('')
+    // Al abrir la ventana siempre se toma la ubicación actual del visitador.
+    limpiarGps()
+    pedirGps()
 
     const hidratarDesdeCacheOffline = () => {
       setModoOffline(true)
@@ -292,19 +307,6 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
       }
     })()
 
-    setObservaciones('')
-    setExigencias('')
-    setSatisfaccion('')
-    setHasSignature(false)
-    setDestinoCoords(null)
-    setDestinoUbicacionId(null)
-    setDestinoDireccion('')
-    setRows([])
-    setDisponibles([])
-    setBusqueda('')
-    // Al abrir la ventana siempre se toma la ubicación actual del visitador.
-    limpiarGps()
-    pedirGps()
     return () => {
       muerto = true
     }
@@ -367,7 +369,9 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     setGuardandoCotiz(true)
     setMsg('')
     try {
-      await visitaService.addLaboratorios(videoId, activos)
+      if (activos.length > 0) {
+        await visitaService.addLaboratorios(videoId, activos)
+      }
       const prevIds = new Set((await visitaService.getLaboratorios(videoId).catch(() => [])).map((l) => l.laboratorio_id))
       for (const id of prevIds) {
         if (!rows.some((r) => r.laboratorio_id === id && r.cantidad > 0)) {
@@ -506,7 +510,7 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
 
     const guardarEnColaOffline = () => {
       const userStored = storage.getUser() as { persona_id?: number } | null
-      encolarVisitaCompletada({
+      const ok = encolarVisitaCompletada({
         visitaId: videoId,
         personaId: userStored?.persona_id ?? leerPackSemanal()?.personaId ?? null,
         destinoNombre: destino.nombre || visita?.company || `Visita #${videoId}`,
@@ -514,6 +518,10 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
         laboratorios: labsActivos,
         registrarPayload,
       })
+      if (!ok) {
+        setMsg('No hay espacio disponible en el dispositivo para guardar la visita sin conexión.')
+        return
+      }
       alert(
         'Sin conexión a internet: la visita quedó guardada en el dispositivo y se subirá automáticamente en cuanto recuperes señal.',
       )
@@ -565,7 +573,8 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     )
   }
 
-  const yaRealizada = visitData?.registrada || visitData?.estado === 'realizada'
+  const pendienteDeSubir = videoId != null && estaEnOutbox(videoId)
+  const yaRealizada = visitData?.registrada || visitData?.estado === 'realizada' || pendienteDeSubir
 
   return (
     <div className="completar-page">

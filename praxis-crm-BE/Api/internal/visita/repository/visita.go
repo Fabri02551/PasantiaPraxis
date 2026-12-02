@@ -26,6 +26,11 @@ const scanCols = `id, id_visitador, id_medico, institucion_id, fecha_visita, fec
 	gps_precision_m, distancia_destino_m, sin_evidencia_ubicacion,
 	firma, observacion, satisfaccion, duracion, ingreso, registrada, estado, extraordinaria`
 
+const scanColsSinFirma = `id, id_visitador, id_medico, institucion_id, fecha_visita, fecha_visita_tentativa,
+	latitud, longitud, ubicacion_destino_id, destino_direccion, destino_latitud, destino_longitud,
+	gps_precision_m, distancia_destino_m, sin_evidencia_ubicacion,
+	'' AS firma, observacion, satisfaccion, duracion, ingreso, registrada, estado, extraordinaria`
+
 func scanVisita(scan func(dest ...any) error) (*models.Visita, error) {
 	var v models.Visita
 	err := scan(
@@ -41,16 +46,30 @@ func scanVisita(scan func(dest ...any) error) (*models.Visita, error) {
 	return &v, nil
 }
 
-func (r *VisitaRepository) GetAll(ctx context.Context) ([]models.Visita, error) {
-	rows, err := r.pool.Query(ctx,
-		`SELECT `+scanCols+` FROM visita
-		 ORDER BY COALESCE(fecha_visita, fecha_visita_tentativa) DESC NULLS LAST, id DESC`)
+func (r *VisitaRepository) GetAll(ctx context.Context, filter models.VisitaFilter) ([]models.Visita, error) {
+	cols := scanCols
+	if filter.SinFirma {
+		cols = scanColsSinFirma
+	}
+	query := `SELECT ` + cols + ` FROM visita WHERE 1=1`
+	args := make([]any, 0, 2)
+	if filter.IDVisitador != nil {
+		args = append(args, *filter.IDVisitador)
+		query += fmt.Sprintf(" AND id_visitador = $%d", len(args))
+	}
+	if filter.IDMedico != nil {
+		args = append(args, *filter.IDMedico)
+		query += fmt.Sprintf(" AND id_medico = $%d", len(args))
+	}
+	query += ` ORDER BY COALESCE(fecha_visita, fecha_visita_tentativa) DESC NULLS LAST, id DESC`
+
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var visitas []models.Visita = []models.Visita{}
+	visitas := make([]models.Visita, 0)
 	for rows.Next() {
 		v, err := scanVisita(rows.Scan)
 		if err != nil {
@@ -58,7 +77,7 @@ func (r *VisitaRepository) GetAll(ctx context.Context) ([]models.Visita, error) 
 		}
 		visitas = append(visitas, *v)
 	}
-	return visitas, nil
+	return visitas, rows.Err()
 }
 
 func (r *VisitaRepository) GetByID(ctx context.Context, id int) (*models.Visita, error) {
@@ -126,54 +145,48 @@ func (r *VisitaRepository) CreateBulk(ctx context.Context, req models.BulkCreate
 		eliminadas = int(tag.RowsAffected())
 	}
 
-	const chunkSize = 500
-	const insertSQL = `INSERT INTO visita (
-		id_visitador, id_medico, institucion_id, fecha_visita,
-		fecha_visita_tentativa, ubicacion_destino_id,
-		destino_direccion, destino_latitud, destino_longitud,
-		ingreso, registrada, estado, extraordinaria
-	) VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, 0, false, 'por_visitar', false)`
-
-	insertadas := 0
-	for start := 0; start < len(req.Visitas); start += chunkSize {
-		end := start + chunkSize
-		if end > len(req.Visitas) {
-			end = len(req.Visitas)
-		}
-		batch := &pgx.Batch{}
-		for _, it := range req.Visitas[start:end] {
-			var ubiID *string
-			if it.UbicacionDestinoID != nil && *it.UbicacionDestinoID != "" {
-				s := *it.UbicacionDestinoID
-				if len(s) > 50 {
-					s = s[:50]
-				}
-				ubiID = &s
-			}
-			batch.Queue(
-				insertSQL,
-				req.IDVisitador,
-				it.IDMedico,
-				it.InstitucionID,
-				it.FechaVisitaTentativa,
-				ubiID,
-				it.DestinoDireccion,
-				it.DestinoLatitud,
-				it.DestinoLongitud,
-			)
-		}
-		br := tx.SendBatch(ctx, batch)
-		for i := start; i < end; i++ {
-			if _, err := br.Exec(); err != nil {
-				_ = br.Close()
-				return nil, fmt.Errorf("insertando visita #%d (medico %d): %w", i+1, req.Visitas[i].IDMedico, err)
-			}
-			insertadas++
-		}
-		if err := br.Close(); err != nil {
-			return nil, fmt.Errorf("cerrando lote de visitas: %w", err)
-		}
+	copyCols := []string{
+		"id_visitador", "id_medico", "institucion_id", "fecha_visita",
+		"fecha_visita_tentativa", "ubicacion_destino_id",
+		"destino_direccion", "destino_latitud", "destino_longitud",
+		"ingreso", "registrada", "estado", "extraordinaria",
 	}
+	copyRows := make([][]any, 0, len(req.Visitas))
+	for _, it := range req.Visitas {
+		var ubiID *string
+		if it.UbicacionDestinoID != nil && *it.UbicacionDestinoID != "" {
+			s := *it.UbicacionDestinoID
+			if len(s) > 50 {
+				s = s[:50]
+			}
+			ubiID = &s
+		}
+		var instID *int
+		if it.InstitucionID != nil && *it.InstitucionID > 0 {
+			instID = it.InstitucionID
+		}
+		copyRows = append(copyRows, []any{
+			req.IDVisitador,
+			it.IDMedico,
+			instID,
+			nil,
+			it.FechaVisitaTentativa,
+			ubiID,
+			it.DestinoDireccion,
+			it.DestinoLatitud,
+			it.DestinoLongitud,
+			0,
+			false,
+			"por_visitar",
+			false,
+		})
+	}
+
+	copied, err := tx.CopyFrom(ctx, pgx.Identifier{"visita"}, copyCols, pgx.CopyFromRows(copyRows))
+	if err != nil {
+		return nil, fmt.Errorf("insertando visitas masivas: %w", err)
+	}
+	insertadas := int(copied)
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("confirmando transacción: %w", err)

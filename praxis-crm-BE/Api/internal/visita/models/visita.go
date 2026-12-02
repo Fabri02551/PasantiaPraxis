@@ -73,6 +73,12 @@ type BulkCreateVisitaRequest struct {
 	Visitas              []BulkVisitaItem `json:"visitas"`
 }
 
+type VisitaFilter struct {
+	IDVisitador *int
+	IDMedico    *int
+	SinFirma    bool
+}
+
 type BulkCreateVisitaResponse struct {
 	Insertadas  int `json:"insertadas"`
 	Eliminadas  int `json:"eliminadas"`

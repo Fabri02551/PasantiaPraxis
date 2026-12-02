@@ -72,6 +72,12 @@ export const authService = {
     return apiClient.post<TokenResponse>('/api/auth/register', req, { auth: true })
   },
   getMe: async (): Promise<CurrentUser> => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const cached = storage.getUser() as Partial<CurrentUser> | null
+      if (cached && typeof cached.persona_id === 'number') {
+        return cached as CurrentUser
+      }
+    }
     try {
       const me = await apiClient.get<CurrentUser>('/api/auth/me')
       storage.setUser(me)

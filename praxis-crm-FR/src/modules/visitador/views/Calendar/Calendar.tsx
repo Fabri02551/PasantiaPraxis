@@ -233,21 +233,39 @@ export const CalendarView: React.FC<Props> = ({ onNavigate, currentView, onLogou
               ) : null}
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-              <button
-                className="visit-detail-primary"
-                style={{ flex: 1, background: '#F9B233', color: '#fff', border: 'none' }}
-                onClick={() => {
-                  const v = detalle
-                  setDetalle(null)
-                  if (onCompletar) {
-                    onCompletar(visitaToACompletar(v))
-                  } else {
-                    onNavigate('registro')
-                  }
-                }}
-              >
-                Completar visita
-              </button>
+              {detalle.pendienteSync ? (
+                <button
+                  className="visit-detail-primary"
+                  style={{ flex: 1, background: '#9a3412', color: '#fff', border: 'none', opacity: 0.9, cursor: 'default' }}
+                  disabled
+                >
+                  Completada sin conexión · Pendiente de subir
+                </button>
+              ) : detalle.registrada || detalle.estado === 'realizada' ? (
+                <button
+                  className="visit-detail-primary"
+                  style={{ flex: 1, background: '#0e502e', color: '#fff', border: 'none', opacity: 0.9, cursor: 'default' }}
+                  disabled
+                >
+                  Visita ya completada
+                </button>
+              ) : (
+                <button
+                  className="visit-detail-primary"
+                  style={{ flex: 1, background: '#F9B233', color: '#fff', border: 'none' }}
+                  onClick={() => {
+                    const v = detalle
+                    setDetalle(null)
+                    if (onCompletar) {
+                      onCompletar(visitaToACompletar(v))
+                    } else {
+                      onNavigate('registro')
+                    }
+                  }}
+                >
+                  Completar visita
+                </button>
+              )}
             </div>
           </div>
         </div>

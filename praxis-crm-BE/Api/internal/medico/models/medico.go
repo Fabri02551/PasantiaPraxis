@@ -26,7 +26,10 @@ type Medico struct {
 	Nombre          *string `json:"nombre,omitempty"`
 	PrimerApellido  *string `json:"primer_apellido,omitempty"`
 	SegundoApellido *string `json:"segundo_apellido,omitempty"`
+	Sexo            *string `json:"sexo,omitempty"`
+	CiudadID        *int    `json:"ciudad_id,omitempty"`
 	Especialidad    *string `json:"especialidad,omitempty"`
+	VisitadorNombre *string `json:"visitador_nombre,omitempty"`
 }
 
 // PersonaInput son los datos de la persona base del médico. Se usa cuando el
