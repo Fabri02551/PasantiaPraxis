@@ -1,19 +1,40 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdminLayout } from '../../components/AdminLayout/AdminLayout'
 import type { AdminView } from '../../components/AdminSidebar/AdminSidebar'
-import { visitadorService, type VisitadorBE } from '../../../core/services/visitador.service'
-import { visitaService, type VisitaBE } from '../../../core/services/visita.service'
-import { medicoService, type MedicoBE } from '../../../core/services/medico.service'
-import { personaService, type Persona } from '../../../core/services/persona.service'
-import { especialidadService, type Especialidad } from '../../../core/services/especialidad.service'
 import {
-  esRealizada,
-  realizadasPorVisitador,
-  realizadasPorMedico,
-  medicosDistintosPorVisitador,
-  realizadasPorDiaPorPersona,
-  type SerieDiaria,
-} from '../../../core/utils/visitaStats'
+  CHART_COLORS,
+  ColumnChart,
+  ComboChart,
+  DonutChart,
+  GroupedColumnChart,
+  HorizontalBars,
+  LineChart,
+} from '../../components/Charts/Charts'
+import {
+  calcularMetricas,
+  etiquetaMesCorta,
+  fechaDeVisita,
+  formatEntero,
+  formatMoney,
+  getAnalyticsSnapshot,
+  mesActual,
+  metasPorVisitador,
+  metricasDeMedico,
+  nombreMedico,
+  nombreVisitador,
+  opcionesMeses,
+  rankingMedicosPorVisitador,
+  resumenMedicos,
+  topExamenes,
+  topLaboratorioPorMedico,
+  topMedicoPorVisitador,
+  ultimoMesConVisitas,
+  visitasPorEspecialidad,
+  visitasPorMesDelAnio,
+  visitasPorSemana,
+  type AnalyticsSnapshot,
+  type ResumenMedico,
+} from '../../../core/utils/analytics'
 import './Graficos.css'
 
 interface Props {
@@ -22,267 +43,510 @@ interface Props {
   onLogout: () => void
 }
 
-const COLORES = ['#0e9a9e', '#f59e0b', '#7c3aed', '#1B2A4E', '#e11d48', '#7ed3b2']
+const MESES_6 = opcionesMeses(6)
+const MESES_12 = opcionesMeses(12)
+const CLAVES_6 = new Set(MESES_6.map((m) => m.key))
 
-const nombreVisitador = (v: VisitadorBE) =>
-  [v.nombre, v.primer_apellido, v.segundo_apellido].filter(Boolean).join(' ').trim() || v.correo
-
-const nombrePersona = (p: Persona) =>
-  [p.nombre, p.primer_apellido, p.segundo_apellido].filter(Boolean).join(' ').trim() || `#${p.id}`
-
-type Fila = { name: string; val: number }
-
-const Barras: React.FC<{ filas: Fila[]; max: number; color: string }> = ({ filas, max, color }) => (
-  <div className="graficos-bars">
-    {filas.length === 0 ? (
-      <p className="graficos-empty-text">Sin datos</p>
-    ) : (
-      filas.map((r) => (
-        <div key={r.name} className="graficos-bar-row">
-          <span className="graficos-bar-name" title={r.name}>{r.name}</span>
-          <div className="graficos-bar-track">
-            <div
-              className="graficos-bar-fill"
-              style={{ width: `${r.val > 0 ? Math.max(8, (r.val / max) * 100) : 4}%`, background: color }}
-            />
-          </div>
-          <span className="graficos-bar-pct">{r.val}</span>
-        </div>
-      ))
-    )}
-  </div>
-)
-
-// Gráfica de líneas multi-serie (SVG a mano, patrón del proyecto).
-const LineasDiarias: React.FC<{
-  labels: string[]
-  series: { name: string; counts: number[] }[]
-  loading: boolean
-}> = ({ labels, series, loading }) => {
-  if (loading) return <p className="graficos-empty-text">Cargando...</p>
-  const n = labels.length
-  const max = Math.max(1, ...series.flatMap((s) => s.counts))
-  const x = (i: number) => 36 + (i * (320 - 36)) / Math.max(1, n - 1)
-  const y = (c: number) => 105 - (c / max) * 85
-  const activas = series.filter((s) => s.counts.some((c) => c > 0))
-  if (activas.length === 0) return <p className="graficos-empty-text">Sin visitas realizadas en el período</p>
-  return (
-    <div className="graficos-line-wrap">
-      <svg viewBox="0 0 330 120" className="graficos-line-svg" preserveAspectRatio="none">
-        <line x1="30" y1="10" x2="30" y2="105" stroke="#e8ecf1" strokeWidth="1" />
-        <line x1="30" y1="105" x2="325" y2="105" stroke="#e8ecf1" strokeWidth="1" />
-        <line x1="30" y1="57" x2="325" y2="57" stroke="#f4f6f9" strokeWidth="1" />
-        {activas.map((s, si) => {
-          const color = COLORES[si % COLORES.length]
-          const pts = s.counts.map((c, i) => `${Math.round(x(i))},${Math.round(y(c))}`).join(' ')
-          return (
-            <g key={s.name}>
-              <polyline
-                fill="none"
-                stroke={color}
-                strokeWidth="2"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                points={pts}
-              />
-              {s.counts.map((c, i) => (
-                <circle key={i} cx={Math.round(x(i))} cy={Math.round(y(c))} r="3" fill={color} stroke="#fff" strokeWidth="1.5">
-                  <title>{s.name} · {labels[i]}: {c}</title>
-                </circle>
-              ))}
-            </g>
-          )
-        })}
-      </svg>
-      <div className="graficos-line-labels" style={{ gridTemplateColumns: `repeat(${n},1fr)` }}>
-        {labels.map((l) => <span key={l}>{l}</span>)}
-      </div>
-      <div className="graficos-legend">
-        {activas.map((s, si) => (
-          <span key={s.name} className="graficos-legend-item">
-            <i style={{ background: COLORES[si % COLORES.length] }} />
-            {s.name}
-          </span>
-        ))}
-      </div>
-    </div>
-  )
+const corto = (texto: string, max = 26) => {
+  const t = (texto || '').trim()
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
+const detalleMedico = (r: ResumenMedico) =>
+  `${formatEntero(r.metrica.visitas)} visitas · ${formatEntero(r.metrica.papeletas)} boletas · ${formatEntero(r.metrica.ventas)} ventas`
+
 export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogout }) => {
-  const [visitadores, setVisitadores] = useState<VisitadorBE[]>([])
-  const [visitas, setVisitas] = useState<VisitaBE[]>([])
-  const [medicos, setMedicos] = useState<MedicoBE[]>([])
-  const [especialidades, setEspecialidades] = useState<Especialidad[]>([])
-  const [personas, setPersonas] = useState<Persona[]>([])
+  const [snapshot, setSnapshot] = useState<AnalyticsSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [anio, setAnio] = useState(new Date().getFullYear())
+  const [mesPerf, setMesPerf] = useState(mesActual())
+  const [medicoPerf, setMedicoPerf] = useState('all')
+  const [visitadorPerf, setVisitadorPerf] = useState('all')
+  const [visitadorTop, setVisitadorTop] = useState('all')
+  const autoMes = useRef(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.allSettled([
-      visitadorService.list(),
-      visitaService.list(),
-      medicoService.list(),
-      especialidadService.list(),
-      personaService.list(),
-    ]).then(([rt, rv, rm, re, rp]) => {
-      if (cancelled) return
-      if (rt.status === 'fulfilled' && Array.isArray(rt.value)) setVisitadores(rt.value)
-      if (rv.status === 'fulfilled' && Array.isArray(rv.value)) setVisitas(rv.value)
-      if (rm.status === 'fulfilled' && Array.isArray(rm.value)) setMedicos(rm.value)
-      if (re.status === 'fulfilled' && Array.isArray(re.value)) setEspecialidades(re.value)
-      if (rp.status === 'fulfilled' && Array.isArray(rp.value)) setPersonas(rp.value)
-    }).finally(() => { if (!cancelled) setLoading(false) })
+    setLoading(true)
+    getAnalyticsSnapshot()
+      .then((data) => { if (!cancelled) setSnapshot(data) })
+      .catch(() => { if (!cancelled) setSnapshot(null) })
+      .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [])
 
-  const nombres = useMemo(() => {
-    const map = new Map<number, string>()
-    personas.forEach((p) => map.set(p.id, nombrePersona(p)))
-    visitadores.forEach((v) => map.set(v.persona_id, nombreVisitador(v)))
-    return map
-  }, [personas, visitadores])
+  // Si el mes en curso todavía no tiene visitas, mostramos el último mes con
+  // actividad: así los paneles no arrancan vacíos tras un período sin campo.
+  useEffect(() => {
+    if (!snapshot || autoMes.current) return
+    autoMes.current = true
+    setMesPerf(ultimoMesConVisitas(snapshot))
+  }, [snapshot])
 
-  // 1) Visita / Médico — visitas realizadas por cada médico.
-  const filasMedicos = useMemo(() => {
-    const porMedico = realizadasPorMedico(visitas)
-    return [...porMedico.entries()]
-      .map(([id, val]) => ({ name: nombres.get(id) ?? `Médico ${id}`, val }))
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 8)
-  }, [visitas, nombres])
-  const maxMedicos = Math.max(1, ...filasMedicos.map((f) => f.val))
-
-  // 2) Visita / Visitador — visitas realizadas por cada visitador.
-  const filasVisitadores = useMemo(() => {
-    const porVisitador = realizadasPorVisitador(visitas)
-    return visitadores
-      .map((v) => ({ name: nombreVisitador(v), val: porVisitador.get(v.persona_id) ?? 0 }))
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 8)
-  }, [visitas, visitadores])
-  const maxVisitadores = Math.max(1, ...filasVisitadores.map((f) => f.val))
-
-  // 3) Médico / Visita — médicos distintos ya visitados (por visitador).
-  const filasMedicosDistintos = useMemo(() => {
-    const porVisitador = medicosDistintosPorVisitador(visitas)
-    return visitadores
-      .map((v) => ({ name: nombreVisitador(v), val: porVisitador.get(v.persona_id) ?? 0 }))
-      .sort((a, b) => b.val - a.val)
-      .slice(0, 8)
-  }, [visitas, visitadores])
-  const totalMedicosDistintos = useMemo(() => {
-    const s = new Set<number>()
-    visitas.forEach((v) => { if (esRealizada(v) && v.id_medico != null) s.add(v.id_medico) })
-    return s.size
-  }, [visitas])
-  const maxMedicosDistintos = Math.max(1, ...filasMedicosDistintos.map((f) => f.val))
-
-  // 4) Día / Visitador — líneas: últimos 7 días, top 5 visitadores + Otros.
-  const diariaVisitador = useMemo(() => {
-    const { labels, series, otros } = realizadasPorDiaPorPersona(visitas, { clave: 'visitador', dias: 7, top: 5 })
-    const out = series.map((s: SerieDiaria) => ({ name: nombres.get(s.id) ?? `Visitador ${s.id}`, counts: s.counts }))
-    if (otros.some((c) => c > 0)) out.push({ name: 'Otros', counts: otros })
-    return { labels, series: out }
-  }, [visitas, nombres])
-
-  // 5) Día / Médico — líneas: últimos 7 días, top 5 médicos + Otros.
-  const diariaMedico = useMemo(() => {
-    const { labels, series, otros } = realizadasPorDiaPorPersona(visitas, { clave: 'medico', dias: 7, top: 5 })
-    const out = series.map((s: SerieDiaria) => ({ name: nombres.get(s.id) ?? `Médico ${s.id}`, counts: s.counts }))
-    if (otros.some((c) => c > 0)) out.push({ name: 'Otros', counts: otros })
-    return { labels, series: out }
-  }, [visitas, nombres])
-
-  // 6) Especialidad / Total médicos — cuántos médicos hay en cada especialidad.
-  const filasEspecialidades = useMemo(() => {
-    const nombresEsp = new Map(especialidades.map((e) => [e.id, e.nombre]))
-    const conteo = new Map<number, number>()
-    medicos.forEach((m) => {
-      conteo.set(m.especialidad_id, (conteo.get(m.especialidad_id) ?? 0) + 1)
+  const anios = useMemo(() => {
+    const set = new Set<number>([new Date().getFullYear()])
+    snapshot?.visitas.forEach((v) => {
+      const d = fechaDeVisita(v)
+      if (d) set.add(d.getFullYear())
     })
-    return [...conteo.entries()]
-      .map(([id, val]) => ({ name: nombresEsp.get(id) ?? `Especialidad ${id}`, val }))
-      .sort((a, b) => b.val - a.val)
-  }, [medicos, especialidades])
-  const maxEspecialidades = Math.max(1, ...filasEspecialidades.map((f) => f.val))
+    return [...set].sort((a, b) => b - a)
+  }, [snapshot])
 
-  const realizadas = useMemo(() => visitas.filter(esRealizada).length, [visitas])
-  const programadas = visitas.length - realizadas
-  const extraordinarias = useMemo(() => visitas.filter((v) => v.extraordinaria === true).length, [visitas])
+  const visitasAnio = useMemo(
+    () => (snapshot ? visitasPorMesDelAnio(snapshot.visitas, anio) : []),
+    [snapshot, anio],
+  )
+
+  const especialidades = useMemo(
+    () => (snapshot ? visitasPorEspecialidad(snapshot) : []),
+    [snapshot],
+  )
+
+  const papeletasIngresos = useMemo(() => {
+    if (!snapshot) return { labels: [] as string[], papeletas: [] as number[], ingresos: [] as number[] }
+    const metricas = MESES_6.map((m) => calcularMetricas(snapshot, snapshot.visitas, m.key))
+    return {
+      labels: MESES_6.map((m) => etiquetaMesCorta(m.key)),
+      papeletas: metricas.map((m) => m.papeletas),
+      ingresos: metricas.map((m) => m.ingresos),
+    }
+  }, [snapshot])
+
+  const productividadSemanal = useMemo(
+    () => (snapshot ? visitasPorSemana(snapshot.visitas, 8) : []),
+    [snapshot],
+  )
+
+  const metas = useMemo(
+    () => (snapshot ? metasPorVisitador(snapshot, mesPerf, 20) : []),
+    [snapshot, mesPerf],
+  )
+
+  const filasMedicos = useMemo(
+    () => (snapshot ? resumenMedicos(snapshot, mesPerf) : []),
+    [snapshot, mesPerf],
+  )
+
+  const opcionesMedicos = useMemo(() => {
+    if (!snapshot) return []
+    const conVisitas = new Set(snapshot.visitas.map((v) => v.id_medico).filter((x): x is number => x != null))
+    return [...snapshot.medicos.values()]
+      .filter((m) => m.status !== false && conVisitas.has(m.persona_id))
+      .map((m) => ({
+        id: m.persona_id,
+        nombre: nombreMedico(snapshot.personas.get(m.persona_id), `Médico #${m.persona_id}`),
+      }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre))
+  }, [snapshot])
+
+  const filasPerf = useMemo(
+    () =>
+      filasMedicos.filter((r) => {
+        if (visitadorPerf !== 'all' && String(r.visitadorId ?? '') !== visitadorPerf) return false
+        if (medicoPerf !== 'all' && String(r.id) !== medicoPerf) return false
+        return true
+      }),
+    [filasMedicos, visitadorPerf, medicoPerf],
+  )
+
+  const topIngreso = useMemo(
+    () =>
+      [...filasPerf]
+        .filter((r) => r.metrica.ingresos > 0)
+        .sort((a, b) => b.metrica.ingresos - a.metrica.ingresos)[0] ?? null,
+    [filasPerf],
+  )
+
+  const topVisitas = useMemo(
+    () =>
+      [...filasPerf]
+        .filter((r) => r.metrica.visitas > 0)
+        .sort((a, b) => b.metrica.visitas - a.metrica.visitas)[0] ?? null,
+    [filasPerf],
+  )
+
+  const filasIngresos = useMemo(
+    () =>
+      [...filasPerf]
+        .filter((r) => r.metrica.ingresos > 0)
+        .sort((a, b) => b.metrica.ingresos - a.metrica.ingresos)
+        .slice(0, 6),
+    [filasPerf],
+  )
+
+  const filasActividad = useMemo(
+    () =>
+      [...filasPerf]
+        .filter((r) => r.metrica.visitas > 0)
+        .sort((a, b) => b.metrica.visitas - a.metrica.visitas || b.metrica.ventas - a.metrica.ventas)
+        .slice(0, 6),
+    [filasPerf],
+  )
+
+  const filasBoletas = useMemo(
+    () =>
+      [...filasPerf]
+        .filter((r) => r.metrica.papeletas > 0)
+        .sort((a, b) => b.metrica.papeletas - a.metrica.papeletas || b.metrica.pacientes - a.metrica.pacientes)
+        .slice(0, 6),
+    [filasPerf],
+  )
+
+  const medicoSeleccionado = useMemo(() => {
+    const id = medicoPerf !== 'all' ? Number(medicoPerf) : topIngreso?.id ?? topVisitas?.id ?? null
+    return filasMedicos.find((r) => r.id === id) ?? null
+  }, [medicoPerf, topIngreso, topVisitas, filasMedicos])
+
+  const metricaSeleccionada = useMemo(
+    () => (snapshot && medicoSeleccionado ? metricasDeMedico(snapshot, medicoSeleccionado.id, mesPerf) : null),
+    [snapshot, medicoSeleccionado, mesPerf],
+  )
+
+  const examenes = useMemo(
+    () => (snapshot ? topExamenes(snapshot, null, 8, CLAVES_6) : []),
+    [snapshot],
+  )
+
+  const medicoPorVisitador = useMemo(
+    () => (snapshot ? topMedicoPorVisitador(snapshot, mesPerf, 8) : []),
+    [snapshot, mesPerf],
+  )
+
+  const laboratorioPorMedico = useMemo(
+    () => (snapshot ? topLaboratorioPorMedico(snapshot, mesPerf, 6) : []),
+    [snapshot, mesPerf],
+  )
+
+  const rankingPorVisitador = useMemo(
+    () => (snapshot
+      ? rankingMedicosPorVisitador(
+          snapshot,
+          mesPerf,
+          visitadorTop !== 'all' ? Number(visitadorTop) : null,
+        )
+      : []),
+    [snapshot, mesPerf, visitadorTop],
+  )
+
+  const visitadores = snapshot?.visitadores ?? []
+  const pacientesBoletas = filasBoletas.reduce((acc, r) => acc + r.metrica.pacientes, 0)
+  const mesLabel = etiquetaMesCorta(mesPerf)
+  const sinDatos = !loading && !snapshot
+
+  const selectMes = (
+    <label className="graf-month">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+      <select value={mesPerf} onChange={(e) => setMesPerf(e.target.value)} aria-label="Mes">
+        {MESES_12.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+      </select>
+    </label>
+  )
 
   return (
     <AdminLayout currentView={currentView} onNavigate={onNavigate} onLogout={onLogout} title="Gráficos y Estadísticas">
-      <div className="graficos-intro">
-        <h2 className="graficos-title">Analítica Avanzada de Visitas</h2>
-        <p className="graficos-sub">Visitas por médico y visitador, cobertura diaria y distribución por especialidad.</p>
+      <div className="graf-head">
+        <div>
+          <h2 className="graf-title">Analítica Avanzada de Visitas</h2>
+          <p className="graf-sub">Visualiza el rendimiento de la operación técnica, volumen mensual e indicadores de cumplimiento.</p>
+        </div>
+        <span className="graf-live"><i /> {snapshot?.ventasFuente === 'sales' ? 'Datos CRM + Ventas' : 'Datos CRM'} · {loading ? 'cargando' : 'actualizado'}</span>
       </div>
 
-      <div className="graficos-grid">
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Visitas / Médico</h3>
-          <p className="graficos-card-sub">Visitas realizadas recibidas por cada médico</p>
-          {loading
-            ? <p className="graficos-empty-text">Cargando...</p>
-            : <Barras filas={filasMedicos} max={maxMedicos} color="#0e9a9e" />}
+      {sinDatos && (
+        <div className="graf-card graf-error">
+          No se pudo cargar la información analítica. Revisa la conexión con el servidor e intenta de nuevo.
         </div>
+      )}
 
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Visitas / Visitador</h3>
-          <p className="graficos-card-sub">Visitas realizadas registradas por cada visitador</p>
-          {loading
-            ? <p className="graficos-empty-text">Cargando...</p>
-            : <Barras filas={filasVisitadores} max={maxVisitadores} color="#0e7490" />}
+      <section className="graf-card">
+        <div className="graf-card-head">
+          <div>
+            <h3 className="graf-card-title">Visitas por Mes (Histórico Anual)</h3>
+            <p className="graf-card-sub">Visitas realizadas registradas en el CRM durante {anio}.</p>
+          </div>
+          <select className="graf-year" value={anio} onChange={(e) => setAnio(Number(e.target.value))} aria-label="Año">
+            {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
         </div>
+        {loading ? (
+          <p className="chart-empty">Cargando…</p>
+        ) : (
+          <ColumnChart data={visitasAnio.map((x) => ({ label: x.label, value: x.valor }))} color="#0e9a9e" height={220} />
+        )}
+      </section>
 
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Médicos / Visita</h3>
-          <p className="graficos-card-sub">
-            Médicos distintos ya visitados
-            {!loading && <span className="graficos-kpi-inline">{totalMedicosDistintos} en total</span>}
-          </p>
-          {loading
-            ? <p className="graficos-empty-text">Cargando...</p>
-            : <Barras filas={filasMedicosDistintos} max={maxMedicosDistintos} color="#7c3aed" />}
-        </div>
+      <div className="graf-grid">
+        <section className="graf-card">
+          <div className="graf-card-head">
+            <div>
+              <h3 className="graf-card-title">Distribución por Especialidad</h3>
+              <p className="graf-card-sub">Visitas realizadas por especialidad del médico.</p>
+            </div>
+          </div>
+          {loading ? (
+            <p className="chart-empty">Cargando…</p>
+          ) : (
+            <DonutChart
+              data={especialidades.map((e) => ({ label: e.label, value: e.valor, color: e.color }))}
+              centerLabel="visitas"
+              centerValue={formatEntero(especialidades.reduce((acc, e) => acc + e.valor, 0))}
+              size={158}
+              thickness={24}
+            />
+          )}
+        </section>
 
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Día / Visitador</h3>
-          <p className="graficos-card-sub">Visitas diarias (7 días) de los 5 visitadores más activos</p>
-          <LineasDiarias labels={diariaVisitador.labels} series={diariaVisitador.series} loading={loading} />
-        </div>
+        <section className="graf-card">
+          <div className="graf-card-head">
+            <div>
+              <h3 className="graf-card-title">Papeletas vs Ingresos</h3>
+              <p className="graf-card-sub">Estudios solicitados e ingresos registrados · últimos 6 meses.</p>
+            </div>
+          </div>
+          {loading ? (
+            <p className="chart-empty">Cargando…</p>
+          ) : (
+            <ComboChart
+              labels={papeletasIngresos.labels}
+              bars={{ name: 'Papeletas', color: '#0e9a9e', values: papeletasIngresos.papeletas }}
+              line={{ name: 'Ingresos', color: '#f59e0b', values: papeletasIngresos.ingresos }}
+              barFormat={(n) => formatEntero(n)}
+              lineFormat={(n) => formatMoney(n)}
+              height={240}
+            />
+          )}
+        </section>
+      </div>
 
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Día / Médico</h3>
-          <p className="graficos-card-sub">Visitas diarias (7 días) de los 5 médicos más visitados</p>
-          <LineasDiarias labels={diariaMedico.labels} series={diariaMedico.series} loading={loading} />
-        </div>
-
-        <div className="graficos-card">
-          <h3 className="graficos-card-title">Especialidad / Total médicos</h3>
-          <p className="graficos-card-sub">Distribución de médicos por especialidad</p>
-          {loading
-            ? <p className="graficos-empty-text">Cargando...</p>
-            : <Barras filas={filasEspecialidades} max={maxEspecialidades} color="#f59e0b" />}
-        </div>
-
-        <div className="graficos-card graficos-card--wide">
-          <h3 className="graficos-card-title">Totales</h3>
-          <div className="graficos-totales">
-            {[
-              { label: 'Visitas realizadas', val: realizadas, color: '#0e9a9e' },
-              { label: 'Programadas pendientes', val: programadas, color: '#f59e0b' },
-              { label: 'Extraordinarias', val: extraordinarias, color: '#7c3aed' },
-            ].map((t) => (
-              <div key={t.label} className="graficos-total-row">
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: t.color, flexShrink: 0 }} />
-                <span style={{ flex: 1, fontSize: 12, color: '#1b2a4e' }}>{t.label}</span>
-                <span style={{ fontSize: 14, fontWeight: 800, color: '#1b2a4e' }}>{loading ? '—' : t.val}</span>
-              </div>
-            ))}
+      <section className="graf-card">
+        <div className="graf-card-head">
+          <div>
+            <h3 className="graf-card-title">Tendencia de Productividad (Histórico Semanal)</h3>
+            <p className="graf-card-sub">Visitas realizadas en las últimas 8 semanas móviles.</p>
           </div>
         </div>
-      </div>
+        {loading ? (
+          <p className="chart-empty">Cargando…</p>
+        ) : (
+          <LineChart data={productividadSemanal.map((x) => ({ label: x.label, value: x.valor }))} color="#0e9a9e" height={220} />
+        )}
+      </section>
+
+      <section className="graf-card">
+        <div className="graf-card-head">
+          <div>
+            <h3 className="graf-card-title">Cumplimiento de Metas por Visitador</h3>
+            <p className="graf-card-sub">Meta de referencia: 20 visitas realizadas al mes · {mesLabel}.</p>
+          </div>
+          {selectMes}
+        </div>
+        {loading ? (
+          <p className="chart-empty">Cargando…</p>
+        ) : (
+          <HorizontalBars
+            data={metas.map((m) => ({
+              label: m.nombre,
+              value: m.porcentaje,
+              extra: `${formatEntero(m.visitas)} de 20 visitas`,
+            }))}
+            colores={metas.map((m) => m.color)}
+            formatValue={(n) => `${Math.round(n)}%`}
+            empty="Sin visitas registradas en el período"
+          />
+        )}
+      </section>
+
+      <section className="graf-section">
+        <div className="graf-section-head">
+          <div>
+            <h2 className="graf-section-title">Rendimiento General de Médicos</h2>
+            <p className="graf-section-sub">Desempeño comercial por médico y visitador · {mesLabel}.</p>
+          </div>
+          <div className="graf-filters">
+            <select className="graf-select" value={medicoPerf} onChange={(e) => setMedicoPerf(e.target.value)} aria-label="Médico">
+              <option value="all">Todos los médicos</option>
+              {opcionesMedicos.map((m) => <option key={m.id} value={String(m.id)}>{m.nombre}</option>)}
+            </select>
+            <select className="graf-select" value={visitadorPerf} onChange={(e) => setVisitadorPerf(e.target.value)} aria-label="Visitador">
+              <option value="all">Todos los visitadores</option>
+              {visitadores.map((v) => (
+                <option key={v.persona_id} value={String(v.persona_id)}>{nombreVisitador(v)}</option>
+              ))}
+            </select>
+            {selectMes}
+          </div>
+        </div>
+
+        <div className="graf-topcards">
+          <div className="graf-topcard">
+            <div className="graf-topcard-head">
+              <span>Médico con más ingresos</span>
+              <strong className="graf-topcard-figure">{topIngreso ? formatMoney(topIngreso.metrica.ingresos) : '—'}</strong>
+            </div>
+            <h3>{topIngreso?.nombre ?? 'Sin datos en el período'}</h3>
+            <p>{topIngreso ? `${topIngreso.especialidad} · ${topIngreso.institucion}` : 'Ajusta los filtros o el mes.'}</p>
+            {topIngreso && <span className="graf-topcard-meta">{detalleMedico(topIngreso)} · {formatEntero(topIngreso.metrica.pacientes)} pacientes</span>}
+          </div>
+          <div className="graf-topcard">
+            <div className="graf-topcard-head">
+              <span>Médico más visitado</span>
+              <strong className="graf-topcard-figure graf-topcard-figure--teal">{topVisitas ? `${formatEntero(topVisitas.metrica.visitas)} visitas` : '—'}</strong>
+            </div>
+            <h3>{topVisitas?.nombre ?? 'Sin datos en el período'}</h3>
+            <p>{topVisitas ? `${topVisitas.especialidad} · ${topVisitas.institucion}` : 'Ajusta los filtros o el mes.'}</p>
+            {topVisitas && (
+              <span className="graf-topcard-meta">
+                {formatMoney(topVisitas.metrica.ingresos)} · {formatEntero(topVisitas.metrica.papeletas)} boletas · {formatEntero(topVisitas.metrica.ventas)} ventas · {formatEntero(topVisitas.metrica.pacientes)} pacientes
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="graf-grid">
+          <section className="graf-card">
+            <h3 className="graf-card-title">Ingresos por Médico</h3>
+            <p className="graf-card-sub">Médicos con mayor ingreso · {mesLabel}.</p>
+            {loading ? (
+              <p className="chart-empty">Cargando…</p>
+            ) : (
+              <ColumnChart
+                data={filasIngresos.map((r) => ({ label: corto(r.nombre, 12), value: r.metrica.ingresos }))}
+                colors={CHART_COLORS}
+                formatValue={(n) => formatMoney(n)}
+                height={230}
+              />
+            )}
+          </section>
+
+          <section className="graf-card">
+            <h3 className="graf-card-title">Visitas y Ventas por Médico</h3>
+            <p className="graf-card-sub">Actividad comercial de los médicos más visitados · {mesLabel}.</p>
+            {loading ? (
+              <p className="chart-empty">Cargando…</p>
+            ) : (
+              <GroupedColumnChart
+                labels={filasActividad.map((r) => corto(r.nombre, 12))}
+                series={[
+                  { name: 'Visitas', color: '#0e9a9e', values: filasActividad.map((r) => r.metrica.visitas) },
+                  { name: 'Ventas', color: '#f59e0b', values: filasActividad.map((r) => r.metrica.ventas) },
+                ]}
+                height={230}
+              />
+            )}
+          </section>
+
+          <section className="graf-card">
+            <h3 className="graf-card-title">Ingresos de {medicoSeleccionado ? corto(medicoSeleccionado.nombre, 24) : 'un médico'} · {mesLabel}</h3>
+            <p className="graf-card-sub">Evolución semanal del ingreso registrado.</p>
+            {loading ? (
+              <p className="chart-empty">Cargando…</p>
+            ) : (
+              <ColumnChart
+                data={(metricaSeleccionada?.porSemana ?? []).map((p) => ({ label: p.label, value: p.ingresos }))}
+                color="#0e9a9e"
+                formatValue={(n) => formatMoney(n)}
+                height={220}
+              />
+            )}
+          </section>
+
+          <section className="graf-card">
+            <h3 className="graf-card-title">Boletas por Médico</h3>
+            <p className="graf-card-sub">Estudios solicitados por los médicos con mayor volumen · {mesLabel}.</p>
+            {loading ? (
+              <p className="chart-empty">Cargando…</p>
+            ) : (
+              <ColumnChart
+                data={filasBoletas.map((r) => ({ label: corto(r.nombre, 12), value: r.metrica.papeletas }))}
+                colors={CHART_COLORS}
+                height={220}
+              />
+            )}
+            <p className="graf-note">Pacientes enviados: {formatEntero(pacientesBoletas)} · Ventas: {formatEntero(filasBoletas.reduce((acc, r) => acc + r.metrica.ventas, 0))}</p>
+          </section>
+        </div>
+      </section>
+
+      <section className="graf-section">
+        <div className="graf-section-head">
+          <div>
+            <h2 className="graf-section-title">Inteligencia comercial</h2>
+            <p className="graf-section-sub">Exámenes, laboratorios y cobertura de la cartera por visitador.</p>
+          </div>
+        </div>
+
+        <div className="graf-grid">
+          <section className="graf-card">
+            <h3 className="graf-card-title">Top Exámenes de Laboratorio</h3>
+            <p className="graf-card-sub">Estudios más solicitados · últimos 6 meses.</p>
+            <HorizontalBars
+              data={examenes.map((e) => ({
+                label: e.nombre,
+                value: e.unidades,
+                extra: `${e.area} · ${formatMoney(e.ingresos)}`,
+              }))}
+              colores={CHART_COLORS}
+              formatValue={(n) => formatEntero(n)}
+              empty="Sin estudios registrados"
+            />
+          </section>
+
+          <section className="graf-card">
+            <h3 className="graf-card-title">Top Laboratorio por Médico</h3>
+            <p className="graf-card-sub">Examen más solicitado por cada médico · {mesLabel}.</p>
+            <HorizontalBars
+              data={laboratorioPorMedico.map((r) => ({
+                label: r.medico,
+                value: r.unidades,
+                extra: r.unidades > 0 ? `${r.laboratorio} · ${r.area}` : r.laboratorio,
+              }))}
+              colores={CHART_COLORS}
+              formatValue={(n) => formatEntero(n)}
+              empty="Sin estudios registrados en el período"
+            />
+          </section>
+
+          <section className="graf-card">
+            <h3 className="graf-card-title">Top Médico por Visitador</h3>
+            <p className="graf-card-sub">Médico con más ventas por cada visitador · {mesLabel}.</p>
+            <HorizontalBars
+              data={medicoPorVisitador.map((r) => ({
+                label: r.visitador,
+                value: r.ventas,
+                extra: `${r.medico} · ${formatMoney(r.ingresos)}`,
+              }))}
+              colores={CHART_COLORS}
+              formatValue={(n) => `${formatEntero(n)} ventas`}
+              empty="Sin ventas registradas en el período"
+            />
+          </section>
+
+          <section className="graf-card">
+            <div className="graf-card-head">
+              <div>
+                <h3 className="graf-card-title">Top Médico del Visitador</h3>
+                <p className="graf-card-sub">Ranking de médicos por ventas del visitador seleccionado · {mesLabel}.</p>
+              </div>
+            </div>
+            <select className="graf-select graf-select--full" value={visitadorTop} onChange={(e) => setVisitadorTop(e.target.value)} aria-label="Visitador del ranking">
+              <option value="all">Todos los visitadores</option>
+              {visitadores.map((v) => (
+                <option key={v.persona_id} value={String(v.persona_id)}>{nombreVisitador(v)}</option>
+              ))}
+            </select>
+            <HorizontalBars
+              data={rankingPorVisitador.map((r) => ({
+                label: r.nombre,
+                value: r.valor,
+                extra: r.extra,
+              }))}
+              colores={CHART_COLORS}
+              formatValue={(n) => `${formatEntero(n)} ventas`}
+              empty="Sin ventas registradas en el período"
+            />
+          </section>
+        </div>
+      </section>
     </AdminLayout>
   )
 }

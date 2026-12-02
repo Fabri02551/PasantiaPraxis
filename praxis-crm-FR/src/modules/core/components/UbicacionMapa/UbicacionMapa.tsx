@@ -19,6 +19,15 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 })
 
+// Pin propio para el visitador: el ícono azul por defecto se confunde con el
+// del destino cuando ambos caen en el mismo encuadre.
+const iconoVisitador = L.divIcon({
+  className: 'ubicacion-mapa-pin-visitador',
+  html: '<span></span>',
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+})
+
 export type Coord = [number, number]
 
 // Zoom mínimo del mapa: por debajo se vería el país entero en vez de la
@@ -95,12 +104,14 @@ export function UbicacionMapa({
 
           {hayVisitador && visitador && (
             <>
-              <Marker position={visitador} />
+              <Marker position={visitador} icon={iconoVisitador}>
+                <Popup>Ubicación del visitador</Popup>
+              </Marker>
               {precisionM != null && precisionM > 0 && (
                 <Circle
                   center={visitador}
                   radius={precisionM}
-                  pathOptions={{ color: '#2563eb', fillOpacity: 0.12, weight: 1 }}
+                  pathOptions={{ color: '#0e9a9e', fillOpacity: 0.14, weight: 1 }}
                 />
               )}
             </>
@@ -138,13 +149,17 @@ function Recentrar({ destino, visitador }: { destino?: Coord | null; visitador?:
   const visitadorKey = visitador ? visitador.join(',') : ''
 
   useEffect(() => {
-    const objetivo = destinoKey
-      ? (destinoKey.split(',').map(Number) as Coord)
-      : visitadorKey
-        ? (visitadorKey.split(',').map(Number) as Coord)
-        : null
-    if (!objetivo) return
-    mapa.setView(objetivo, destinoKey ? 16 : 15, { animate: false })
+    const dest = destinoKey ? (destinoKey.split(',').map(Number) as Coord) : null
+    const vis = visitadorKey ? (visitadorKey.split(',').map(Number) as Coord) : null
+    if (dest && vis) {
+      mapa.fitBounds([dest, vis], { padding: [34, 34], maxZoom: 16, animate: false })
+      return
+    }
+    if (dest) {
+      mapa.setView(dest, 16, { animate: false })
+      return
+    }
+    if (vis) mapa.setView(vis, 15, { animate: false })
   }, [mapa, destinoKey, visitadorKey])
 
   return null

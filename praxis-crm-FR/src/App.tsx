@@ -18,10 +18,12 @@ import { AdminDashboard } from './modules/admin/views/Dashboard/Dashboard'
 import { VisitadoresView } from './modules/admin/views/Visitadores/Visitadores'
 import { AdministradoresView } from './modules/admin/views/Administradores/Administradores'
 import { GraficosView } from './modules/admin/views/Graficos/Graficos'
+import { VentasView } from './modules/admin/views/Ventas/Ventas'
 import { LaboratoriosView } from './modules/admin/views/Laboratorios/Laboratorios'
 import { CalendarAdminView } from './modules/admin/views/CalendarAdmin/CalendarAdmin'
 import { InstitucionesView as InstitucionesAdminView } from './modules/admin/views/Instituciones/Instituciones'
 import { MedicosAdminView } from './modules/admin/views/MedicosAdmin/MedicosAdmin'
+import { VisitasAdminView } from './modules/admin/views/VisitasAdmin/VisitasAdmin'
 import { EspecialidadesView } from './modules/admin/views/Especialidades/Especialidades'
 import { AdminComentariosView } from './modules/admin/views/Comentarios/AdminComentarios'
 import { CarteraAdminView } from './modules/admin/views/CarteraAdmin/CarteraAdmin'
@@ -142,6 +144,8 @@ function App() {
     content = <AdministradoresView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-graficos') {
     content = <GraficosView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
+  } else if (view === 'admin-ventas') {
+    content = <VentasView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-calendario') {
     content = <CalendarAdminView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-laboratorios') {
@@ -150,6 +154,8 @@ function App() {
     content = <InstitucionesAdminView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-medicos') {
     content = <MedicosAdminView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
+  } else if (view === 'admin-visitas') {
+    content = <VisitasAdminView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-especialidades') {
     content = <EspecialidadesView currentView={view} onNavigate={handleNavigate} onLogout={handleLogout} />
   } else if (view === 'admin-comentarios') {
@@ -169,7 +175,7 @@ function App() {
   } else if (view === 'notificaciones') {
     content = <NotificationsView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} />
   } else if (view === 'medicos') {
-    content = <MedicosView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} />
+    content = <MedicosView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} onCompletar={handleCompletarVisita} />
   } else if (view === 'instituciones') {
     content = <InstitucionesView onNavigate={handleNavigate} currentView={view} onLogout={handleLogout} />
   } else if (view === 'comentarios') {

@@ -29,6 +29,14 @@ type Config struct {
 
 	// AppURL es el enlace de ingreso que se escribe en los correos.
 	AppURL string
+
+	// Microservicio de ventas (praxis-sales-BE). El CRM lo consulta con una
+	// API key de solo lectura; nunca expone esas credenciales al navegador.
+	// SalesAdminAPIKey es opcional y habilita acciones de sync/mapeo ERP.
+	SalesAPIURL      string
+	SalesAPIKey      string
+	SalesAdminAPIKey string
+	SalesAPITimeout  time.Duration
 }
 
 func Load() Config {
@@ -46,6 +54,11 @@ func Load() Config {
 		SMTPFromName:   strings.Trim(getEnv("SMTP_FROM_NAME", ""), `"`),
 		SMTPEncryption: strings.ToLower(getEnv("SMTP_ENCRYPTION", "ssl")),
 		AppURL:         strings.TrimSuffix(getEnv("APP_URL", "https://crm.laboratoriopraxis.com"), "/"),
+
+		SalesAPIURL:      getEnv("SALES_API_URL", "http://66.94.121.233:8081"),
+		SalesAPIKey:      getEnv("SALES_API_KEY", "sales-read-secret-key"),
+		SalesAdminAPIKey: getEnv("SALES_ADMIN_API_KEY", ""),
+		SalesAPITimeout:  time.Duration(getEnvInt("SALES_API_TIMEOUT_SECONDS", 10)) * time.Second,
 	}
 }
 

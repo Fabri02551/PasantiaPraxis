@@ -227,6 +227,17 @@ func (h *VisitaHandler) GetLaboratorios(w http.ResponseWriter, r *http.Request) 
 	response.JSON(w, http.StatusOK, labs)
 }
 
+// GetLaboratoriosResumen: vista plana de los estudios de todas las visitas
+// realizadas. La consumen los tableros de estadísticas.
+func (h *VisitaHandler) GetLaboratoriosResumen(w http.ResponseWriter, r *http.Request) {
+	labs, err := h.svc.GetLaboratoriosResumen(r.Context())
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusOK, labs)
+}
+
 func (h *VisitaHandler) AddLaboratorios(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {

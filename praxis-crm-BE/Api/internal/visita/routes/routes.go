@@ -27,6 +27,8 @@ func Register(mux *http.ServeMux, h *handlers.VisitaHandler, authSecret string) 
 
 	// Estudios (laboratorios) de la visita
 	mux.Handle("GET /api/visitas/{id}/laboratorios", auth(http.HandlerFunc(h.GetLaboratorios)))
+	// Vista plana de todos los estudios realizados: alimenta los gráficos.
+	mux.Handle("GET /api/visitas/laboratorios/resumen", auth(http.HandlerFunc(h.GetLaboratoriosResumen)))
 	mux.Handle("POST /api/visitas/{id}/laboratorios", auth(visitadorOrAdmin(http.HandlerFunc(h.AddLaboratorios))))
 	mux.Handle("DELETE /api/visitas/{id}/laboratorios/{laboratorio_id}", auth(visitadorOrAdmin(http.HandlerFunc(h.RemoveLaboratorio))))
 }
