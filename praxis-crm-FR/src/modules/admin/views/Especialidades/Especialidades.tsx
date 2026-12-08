@@ -3,8 +3,9 @@ import { AdminLayout } from '../../components/AdminLayout/AdminLayout'
 import type { AdminView } from '../../components/AdminSidebar/AdminSidebar'
 import { especialidadService, type Especialidad } from '../../../core/services/especialidad.service'
 import { Paginador } from '../../../core/components/Paginador/Paginador'
-import './Especialidades.css'
+import '../Laboratorios/Laboratorios.css'
 import '../Visitadores/Visitadores.css'
+import './Especialidades.css'
 
 export const EspecialidadesView: React.FC<{ currentView: AdminView; onNavigate: (v: AdminView) => void; onLogout: () => void }> = ({ currentView, onNavigate, onLogout }) => {
   const [especialidades, setEspecialidades] = useState<Especialidad[]>([])
@@ -99,55 +100,63 @@ export const EspecialidadesView: React.FC<{ currentView: AdminView; onNavigate: 
 
   return (
     <AdminLayout currentView={currentView} onNavigate={onNavigate} onLogout={onLogout} title="Especialidades" searchValue={search} onSearchChange={setSearch} searchPlaceholder="Buscar especialidad o código...">
-      <div className="pruebas-head">
-        <div>
-          <h2 className="pruebas-title">Especialidades Médicas</h2>
-          <p className="pruebas-sub">Gestiona las especialidades médicas disponibles para los médicos. Campos DB: nombre (obligatorio), código (obligatorio único), status.</p>
-          {loading && <p style={{ fontSize: 11, color: '#2d9c9c', marginTop: 4 }}>Cargando...</p>}
+      <div className="esp-admin-page">
+        <div className="pruebas-head">
+          <div>
+            <h2 className="pruebas-title">Especialidades Médicas</h2>
+            <p className="pruebas-sub">Gestiona las especialidades médicas disponibles para los médicos.</p>
+            {loading && <p style={{ fontSize: 11, color: '#2d9c9c', marginTop: 4 }}>Cargando...</p>}
+          </div>
+          <button className="btn-registrar" onClick={() => setShowCreate(true)}>+ Nueva Especialidad</button>
         </div>
-        <button className="btn-registrar" onClick={() => setShowCreate(true)}>+ Nueva Especialidad</button>
-      </div>
 
-      <div className="pruebas-card">
-        <div className="pruebas-table-wrap">
-          <table className="pruebas-table">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Código</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagedEspecialidades.map(es => (
-                <tr key={es.id}>
-                  <td style={{ fontWeight: 600, fontSize: 12 }}>{es.nombre}</td>
-                  <td><span className="pruebas-codigo">{es.codigo}</span></td>
-                  <td><span className={`vt-badge ${es.status ? 'vt-badge--activo' : 'vt-badge--inactivo'}`}><span className="vt-dot" />{es.status ? 'Activo' : 'Inactivo'}</span></td>
-                  <td>
-                    <div className="pruebas-actions">
-                      <button className="vt-btn vt-btn--ver" onClick={() => setViewing(es)}>Ver</button>
-                      <button className="vt-btn vt-btn--editar" onClick={() => { setEditing(es); setEditForm({ ...es }) }}>Editar</button>
-                      <button className="vt-btn vt-btn--eliminar" onClick={() => setDeleting(es)}>Eliminar</button>
-                    </div>
-                  </td>
+        <div className="pruebas-card">
+          <div className="pruebas-table-wrap">
+            <table className="pruebas-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Código</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
                 </tr>
-              ))}
-              {filtered.length === 0 && <tr><td colSpan={4} style={{ textAlign: 'center', padding: 24, color: '#7e8aa6' }}>{especialidades.length === 0 ? 'Sin especialidades registradas' : 'Sin resultados.'}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderTop: '1px solid #e8ecf1' }}>
-          <span style={{ fontSize: 11, color: '#6b7a99', fontWeight: 600 }}>
-            {filtered.length} {filtered.length === 1 ? 'especialidad' : 'especialidades'}
-          </span>
-          <Paginador page={page} totalPages={totalPages} onPage={setPage} />
+              </thead>
+              <tbody>
+                {pagedEspecialidades.map(es => (
+                  <tr key={es.id}>
+                    <td className="esp-cell-main"><span className="esp-name-text">{es.nombre}</span></td>
+                    <td data-label="Código"><span className="pruebas-codigo">{es.codigo}</span></td>
+                    <td data-label="Estado"><span className={`vt-badge ${es.status ? 'vt-badge--activo' : 'vt-badge--inactivo'}`}><span className="vt-dot" />{es.status ? 'Activo' : 'Inactivo'}</span></td>
+                    <td className="esp-cell-actions">
+                      <div className="pruebas-actions">
+                        <button className="vt-btn vt-btn--ver" onClick={() => setViewing(es)}>Ver</button>
+                        <button className="vt-btn vt-btn--editar" onClick={() => { setEditing(es); setEditForm({ ...es }) }}>Editar</button>
+                        <button className="vt-btn vt-btn--eliminar" onClick={() => setDeleting(es)}>Eliminar</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="esp-empty-cell" style={{ textAlign: 'center', padding: 24, color: '#7e8aa6' }}>
+                      {especialidades.length === 0 ? 'Sin especialidades registradas' : 'Sin resultados.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="esp-table-foot">
+            <span className="esp-table-count">
+              {filtered.length} {filtered.length === 1 ? 'especialidad' : 'especialidades'}
+            </span>
+            <Paginador page={page} totalPages={totalPages} onPage={setPage} />
+          </div>
         </div>
       </div>
 
       {viewing && (
-        <div className="vt-overlay" onClick={() => setViewing(null)}>
+        <div className="vt-overlay esp-overlay" onClick={() => setViewing(null)}>
           <div className="vt-modal vt-modal--sm" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Detalle de Especialidad</h3><button className="vt-modal-close" onClick={() => setViewing(null)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <div className="vt-view-body" style={{ textAlign: 'left' }}>
@@ -156,14 +165,14 @@ export const EspecialidadesView: React.FC<{ currentView: AdminView; onNavigate: 
                 <span>Código</span><strong>{viewing.codigo}</strong>
                 <span>Estado</span><strong>{viewing.status ? 'Activo' : 'Inactivo'}</strong>
               </div>
-              <button className="vt-btn-submit" style={{ width: '100%', marginTop: 16 }} onClick={() => setViewing(null)}>Cerrar</button>
+              <button className="vt-btn-submit" style={{ width: '100%', height: 38, marginTop: 16 }} onClick={() => setViewing(null)}>Cerrar</button>
             </div>
           </div>
         </div>
       )}
 
       {showCreate && (
-        <div className="vt-overlay" onClick={() => setShowCreate(false)}>
+        <div className="vt-overlay esp-overlay" onClick={() => setShowCreate(false)}>
           <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Nueva Especialidad</h3><button className="vt-modal-close" onClick={() => setShowCreate(false)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <form onSubmit={handleCreate} className="vt-form">
@@ -176,7 +185,7 @@ export const EspecialidadesView: React.FC<{ currentView: AdminView; onNavigate: 
       )}
 
       {editing && editForm && (
-        <div className="vt-overlay" onClick={() => { setEditing(null); setEditForm(null) }}>
+        <div className="vt-overlay esp-overlay" onClick={() => { setEditing(null); setEditForm(null) }}>
           <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Editar Especialidad</h3><button className="vt-modal-close" onClick={() => { setEditing(null); setEditForm(null) }} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <form onSubmit={handleEditSave} className="vt-form">
@@ -195,7 +204,7 @@ export const EspecialidadesView: React.FC<{ currentView: AdminView; onNavigate: 
       )}
 
       {deleting && (
-        <div className="vt-overlay" onClick={() => setDeleting(null)}>
+        <div className="vt-overlay esp-overlay" onClick={() => setDeleting(null)}>
           <div className="vt-modal vt-modal--sm" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Confirmar Eliminación</h3><button className="vt-modal-close" onClick={() => setDeleting(null)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <div className="vt-delete-body">

@@ -1,1 +1,366 @@
-/* reuse pruebas-* classes from Laboratorios.css */
+/* Estilos propios y responsive para Admin > Instituciones */
+
+.inst-admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inst-admin-page .pruebas-head {
+  margin-bottom: 0;
+}
+
+.inst-admin-page .pruebas-card {
+  max-width: 100%;
+}
+
+.inst-admin-page .pruebas-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.inst-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inst-name-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #1B2A4E;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.inst-name-meta {
+  font-size: 11px;
+  color: #7e8aa6;
+  overflow-wrap: anywhere;
+}
+
+.inst-visitador-badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #eef2ff;
+  color: #4338ca;
+  padding: 3px 8px;
+  border-radius: 10px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.inst-visitador-empty {
+  font-size: 11.5px;
+  color: #a0aec0;
+  white-space: nowrap;
+}
+
+.inst-dir-cell {
+  font-size: 11.5px;
+  color: #6b7a99;
+  max-width: 210px;
+}
+
+.inst-dir-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.medicos-ubi-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0e7c74;
+  background: #e6f7f7;
+  border: 1px solid #cde8e8;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.inst-table-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-top: 1px solid #e8ecf1;
+}
+
+.inst-table-count {
+  font-size: 11.5px;
+  color: #6b7a99;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inst-table-foot .paginador {
+  margin: 0;
+}
+
+/* Modales de Instituciones */
+.inst-overlay {
+  z-index: 1100;
+}
+
+.inst-overlay .leaflet-container {
+  z-index: 0;
+  isolation: isolate;
+}
+
+.inst-modal-view {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.inst-tipo-clasif-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.inst-particular-check {
+  flex: 1;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 7px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #1B2A4E;
+  cursor: pointer;
+}
+
+.inst-particular-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.inst-clasif-wrap {
+  flex: 1.6;
+  min-width: 0;
+}
+
+.inst-overlay .vt-form-actions .vt-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Indicador de guardado */
+.medicos-busy {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1B2A4E;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(27, 42, 78, 0.25);
+}
+
+.medicos-busy-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #F9B233;
+  border-radius: 50%;
+  animation: inst-spin 0.75s linear infinite;
+}
+
+@keyframes inst-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  .inst-admin-page .pruebas-table {
+    min-width: 640px;
+  }
+}
+
+/* Móvil: tabla convertida en tarjetas apiladas limpias sin scroll horizontal */
+@media (max-width: 640px) {
+  .inst-admin-page .pruebas-table-wrap {
+    overflow-x: visible;
+  }
+
+  .inst-admin-page .pruebas-table {
+    min-width: 0 !important;
+    width: 100%;
+    display: block;
+  }
+
+  .inst-admin-page .pruebas-table thead {
+    display: none;
+  }
+
+  .inst-admin-page .pruebas-table tbody {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .inst-admin-page .pruebas-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 13px 14px;
+    border-bottom: 1px solid #eef1f5;
+  }
+
+  .inst-admin-page .pruebas-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .inst-admin-page .pruebas-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0;
+    border-bottom: none;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .inst-admin-page .pruebas-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #7e8aa6;
+    flex-shrink: 0;
+  }
+
+  .inst-admin-page .pruebas-table tbody td.inst-cell-main {
+    display: block;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed #eef1f5;
+  }
+
+  .inst-admin-page .pruebas-table tbody td.inst-dir-cell {
+    align-items: flex-start;
+  }
+
+  .inst-dir-text {
+    white-space: normal;
+    text-align: right;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+
+  .inst-visitador-badge {
+    max-width: 210px;
+  }
+
+  .inst-admin-page .pruebas-table tbody td.inst-cell-actions {
+    display: block;
+    padding-top: 4px;
+  }
+
+  .inst-admin-page .pruebas-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .inst-admin-page .pruebas-actions .vt-btn {
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .inst-admin-page .pruebas-table tbody td.inst-empty-cell {
+    display: block;
+    text-align: center;
+    padding: 20px 12px;
+  }
+
+  .inst-modal-view {
+    width: 100%;
+  }
+
+  .inst-overlay .vt-view-grid {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 7px 10px;
+    align-items: baseline;
+  }
+
+  .inst-overlay .vt-view-grid strong {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .inst-overlay .vt-form-actions .vt-btn {
+    width: 100%;
+    height: 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .inst-table-foot {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .inst-table-foot .paginador {
+    width: 100%;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .inst-table-foot .paginador-btn {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 520px) {
+  .inst-tipo-clasif-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .inst-overlay .vt-view-grid {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .inst-overlay .vt-view-grid strong {
+    margin-bottom: 6px;
+  }
+}

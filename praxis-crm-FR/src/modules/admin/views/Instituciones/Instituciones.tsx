@@ -17,9 +17,9 @@ import { ClasificacionPicker, MiniClasificacion } from '../../../core/components
 import { normalizeUbicaciones, type UbicacionMedico } from '../../../core/utils/medicoDireccion'
 import { storage } from '../../../core/lib/storage'
 import { Toast } from '../../../core/components/Toast/Toast'
-import '../MedicosAdmin/MedicosAdmin.css'
-import './Instituciones.css'
+import '../Laboratorios/Laboratorios.css'
 import '../Visitadores/Visitadores.css'
+import './Instituciones.css'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 delete (L.Icon.Default.prototype as any)._getIconUrl
@@ -276,74 +276,86 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
 
   return (
     <AdminLayout currentView={currentView} onNavigate={onNavigate} onLogout={onLogout} title="Instituciones" searchValue={search} onSearchChange={setSearch} searchPlaceholder="Buscar institución, NIT o visitador...">
-      <div className="pruebas-head">
-        <div>
-          <h2 className="pruebas-title">Instituciones Registradas</h2>
-          <p className="pruebas-sub">Gestiona clínicas, hospitales y sedes asignadas a visitadores.</p>
-          {loading && <p style={{ fontSize: 11, color: '#2d9c9c', marginTop: 4 }}>Cargando...</p>}
+      <div className="inst-admin-page">
+        <div className="pruebas-head">
+          <div>
+            <h2 className="pruebas-title">Instituciones Registradas</h2>
+            <p className="pruebas-sub">Gestiona clínicas, hospitales y sedes asignadas a visitadores.</p>
+            {loading && <p style={{ fontSize: 11, color: '#2d9c9c', marginTop: 4 }}>Cargando...</p>}
+          </div>
+          <button className="btn-registrar" onClick={() => setShowCreate(true)}>+ Nueva Institución</button>
         </div>
-        <button className="btn-registrar" onClick={() => setShowCreate(true)}>+ Nueva Institución</button>
-      </div>
 
-      <div className="pruebas-card">
-        <div className="pruebas-table-wrap">
-          <table className="pruebas-table">
-            <thead>
-              <tr>
-                <th>Institución</th>
-                <th>Visitador</th>
-                <th>Dirección</th>
-                <th>Ubicaciones</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {instituciones.map((i) => {
-                const v = visitadorDe(i.visitadorId)
-                return (
-                  <tr key={i.id}>
-                    <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        <span style={{ fontWeight: 700, fontSize: 12 }}>{i.nombre}</span>
-                        <span style={{ fontSize: 11, color: '#7e8aa6' }}>{i.correo}{i.nit ? ` · NIT ${i.nit}` : ''}</span>
-                      </div>
-                    </td>
-                    <td>
-                      {v ? (
-                        <span style={{ fontSize: 11.5, fontWeight: 600, background: '#eef2ff', color: '#4338ca', padding: '3px 7px', borderRadius: 10 }}>{`${v.nombre} ${v.primer_apellido}`.trim()}</span>
-                      ) : (
-                        <span style={{ fontSize: 11.5, color: '#a0aec0' }}>Sin asignar</span>
-                      )}
-                    </td>
-                    <td style={{ fontSize: 11.5, color: '#6b7a99', maxWidth: 180 }}>
-                      <span style={{ display: 'inline-block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
-                        {i.ubicaciones[0]?.direccion || 'Sin dirección registrada'}
-                      </span>
-                    </td>
-                    <td><span className="medicos-ubi-badge">{i.ubicaciones.length} {i.ubicaciones.length === 1 ? 'ubicación' : 'ubicaciones'}</span></td>
-                    <td>
-                      <div className="pruebas-actions">
-                        <button className="vt-btn vt-btn--ver" onClick={() => setViewing(i)}>Ver</button>
-                        <button className="vt-btn vt-btn--editar" onClick={() => { setEditing(i); setEditForm({ ...i, ubicaciones: [...i.ubicaciones] }) }}>Editar</button>
-                        <button className="vt-btn vt-btn--eliminar" onClick={() => setDeleting(i)}>Eliminar</button>
-                      </div>
+        <div className="pruebas-card">
+          <div className="pruebas-table-wrap">
+            <table className="pruebas-table">
+              <thead>
+                <tr>
+                  <th>Institución</th>
+                  <th>Visitador</th>
+                  <th>Dirección</th>
+                  <th>Ubicaciones</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {instituciones.map((i) => {
+                  const v = visitadorDe(i.visitadorId)
+                  return (
+                    <tr key={i.id}>
+                      <td className="inst-cell-main">
+                        <div className="inst-name-col">
+                          <span className="inst-name-title">{i.nombre}</span>
+                          <span className="inst-name-meta">
+                            {i.correo ? `${i.correo}${i.nit ? ` · NIT ${i.nit}` : ''}` : (i.nit ? `NIT ${i.nit}` : 'Sin correo registrado')}
+                          </span>
+                        </div>
+                      </td>
+                      <td data-label="Visitador">
+                        {v ? (
+                          <span className="inst-visitador-badge">{`${v.nombre} ${v.primer_apellido}`.trim()}</span>
+                        ) : (
+                          <span className="inst-visitador-empty">Sin asignar</span>
+                        )}
+                      </td>
+                      <td className="inst-dir-cell" data-label="Dirección">
+                        <span className="inst-dir-text">
+                          {i.ubicaciones[0]?.direccion || 'Sin dirección registrada'}
+                        </span>
+                      </td>
+                      <td data-label="Ubicaciones">
+                        <span className="medicos-ubi-badge">{i.ubicaciones.length} {i.ubicaciones.length === 1 ? 'ubicación' : 'ubicaciones'}</span>
+                      </td>
+                      <td className="inst-cell-actions">
+                        <div className="pruebas-actions">
+                          <button className="vt-btn vt-btn--ver" onClick={() => setViewing(i)}>Ver</button>
+                          <button className="vt-btn vt-btn--editar" onClick={() => { setEditing(i); setEditForm({ ...i, ubicaciones: [...i.ubicaciones] }) }}>Editar</button>
+                          <button className="vt-btn vt-btn--eliminar" onClick={() => setDeleting(i)}>Eliminar</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {instituciones.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="inst-empty-cell" style={{ textAlign: 'center', padding: 24, color: '#7e8aa6' }}>
+                      {total === 0 ? 'No hay instituciones registradas' : 'Sin resultados.'}
                     </td>
                   </tr>
-                )
-              })}
-              {instituciones.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, color: '#7e8aa6' }}>{total === 0 ? 'No hay instituciones registradas' : 'Sin resultados.'}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 16px' }}>
-          <span style={{ fontSize: 11, color: '#6b7a99', fontWeight: 600 }}>{total} {total === 1 ? 'institución' : 'instituciones'}</span>
-          <Paginador page={page} totalPages={totalPages} onPage={goPage} loading={loading} />
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="inst-table-foot">
+            <span className="inst-table-count">{total} {total === 1 ? 'institución' : 'instituciones'}</span>
+            <Paginador page={page} totalPages={totalPages} onPage={goPage} loading={loading} />
+          </div>
         </div>
       </div>
 
       {viewing && (
-        <div className="vt-overlay" onClick={() => setViewing(null)}>
-          <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal style={{ maxWidth: 560 }}>
+        <div className="vt-overlay inst-overlay" onClick={() => setViewing(null)}>
+          <div className="vt-modal inst-modal-view" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>{viewing.nombre}</h3><button className="vt-modal-close" onClick={() => setViewing(null)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <div className="vt-view-body" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span style={{ fontSize: 12, color: '#2d9c9c', fontWeight: 600 }}>
@@ -393,7 +405,7 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
       )}
 
       {showCreate && (
-        <div className="vt-overlay" onClick={() => { if (!savingRef.current) setShowCreate(false) }}>
+        <div className="vt-overlay inst-overlay" onClick={() => { if (!savingRef.current) setShowCreate(false) }}>
           <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Nueva Institución</h3><button className="vt-modal-close" onClick={() => setShowCreate(false)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <form onSubmit={handleCreate} className="vt-form">
@@ -413,12 +425,12 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
                   {visitadores.map(v => <option key={v.persona_id} value={String(v.persona_id)}>{`${v.nombre} ${v.primer_apellido}`.trim()}</option>)}
                 </select>
               </label>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#1B2A4E' }}>
+              <div className="inst-tipo-clasif-row">
+                <label className="inst-particular-check">
                   <input type="checkbox" checked={form.esParticular} onChange={e => setForm({ ...form, esParticular: e.target.checked })} />
                   Particular
                 </label>
-                <div style={{ flex: 1.6 }}>
+                <div className="inst-clasif-wrap">
                   <ClasificacionPicker value={form.clasificacion} onChange={v => setForm({ ...form, clasificacion: v })} />
                 </div>
               </div>
@@ -446,7 +458,7 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
       )}
 
       {editing && editForm && (
-        <div className="vt-overlay" onClick={() => { setEditing(null); setEditForm(null) }}>
+        <div className="vt-overlay inst-overlay" onClick={() => { setEditing(null); setEditForm(null) }}>
           <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Editar Institución</h3><button className="vt-modal-close" onClick={() => { setEditing(null); setEditForm(null) }} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <form onSubmit={handleEditSave} className="vt-form">
@@ -466,12 +478,12 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
                   {visitadores.map(v => <option key={v.persona_id} value={String(v.persona_id)}>{`${v.nombre} ${v.primer_apellido}`.trim()}</option>)}
                 </select>
               </label>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#1B2A4E' }}>
+              <div className="inst-tipo-clasif-row">
+                <label className="inst-particular-check">
                   <input type="checkbox" checked={editForm.esParticular} onChange={e => setEditForm({ ...editForm, esParticular: e.target.checked } as InstitucionView)} />
                   Particular
                 </label>
-                <div style={{ flex: 1.6 }}>
+                <div className="inst-clasif-wrap">
                   <ClasificacionPicker value={editForm.clasificacion} onChange={v => setEditForm({ ...editForm, clasificacion: v } as InstitucionView)} />
                 </div>
               </div>
@@ -499,7 +511,7 @@ export const InstitucionesView: React.FC<{ currentView: AdminView; onNavigate: (
       )}
 
       {deleting && (
-        <div className="vt-overlay" onClick={() => setDeleting(null)}>
+        <div className="vt-overlay inst-overlay" onClick={() => setDeleting(null)}>
           <div className="vt-modal vt-modal--sm" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Confirmar Eliminación</h3><button className="vt-modal-close" onClick={() => setDeleting(null)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <div className="vt-delete-body">

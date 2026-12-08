@@ -1,1 +1,207 @@
-/* Reusa estilos de Laboratorios/Visitadores - no se requieren estilos propios */
+/* Estilos propios y responsive para Admin > Especialidades */
+
+.esp-admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.esp-admin-page .pruebas-head {
+  margin-bottom: 0;
+}
+
+.esp-admin-page .pruebas-card {
+  max-width: 100%;
+}
+
+.esp-admin-page .pruebas-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.esp-admin-page .pruebas-table {
+  min-width: 540px;
+}
+
+.esp-name-text {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #1B2A4E;
+  overflow-wrap: anywhere;
+}
+
+.esp-table-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-top: 1px solid #e8ecf1;
+}
+
+.esp-table-count {
+  font-size: 11.5px;
+  color: #6b7a99;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.esp-table-foot .paginador {
+  margin: 0;
+}
+
+/* Modales de Especialidades */
+.esp-overlay {
+  z-index: 1100;
+}
+
+.esp-overlay .vt-form-actions .vt-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Móvil: tabla convertida en tarjetas apiladas limpias sin scroll horizontal */
+@media (max-width: 640px) {
+  .esp-admin-page .pruebas-table-wrap {
+    overflow-x: visible;
+  }
+
+  .esp-admin-page .pruebas-table {
+    min-width: 0 !important;
+    width: 100%;
+    display: block;
+  }
+
+  .esp-admin-page .pruebas-table thead {
+    display: none;
+  }
+
+  .esp-admin-page .pruebas-table tbody {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .esp-admin-page .pruebas-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 13px 14px;
+    border-bottom: 1px solid #eef1f5;
+  }
+
+  .esp-admin-page .pruebas-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .esp-admin-page .pruebas-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0;
+    border-bottom: none;
+    min-width: 0;
+  }
+
+  .esp-admin-page .pruebas-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #7e8aa6;
+    flex-shrink: 0;
+  }
+
+  .esp-admin-page .pruebas-table tbody td.esp-cell-main {
+    display: block;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed #eef1f5;
+  }
+
+  .esp-name-text {
+    font-size: 13px;
+  }
+
+  .esp-admin-page .pruebas-table tbody td.esp-cell-actions {
+    display: block;
+    padding-top: 4px;
+  }
+
+  .esp-admin-page .pruebas-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .esp-admin-page .pruebas-actions .vt-btn {
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .esp-admin-page .pruebas-table tbody td.esp-empty-cell {
+    display: block;
+    text-align: center;
+    padding: 20px 12px;
+  }
+
+  .esp-overlay .vt-view-grid {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 7px 10px;
+    align-items: baseline;
+  }
+
+  .esp-overlay .vt-view-grid strong {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .esp-overlay .vt-form-actions .vt-btn {
+    width: 100%;
+    height: 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .esp-table-foot {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .esp-table-foot .paginador {
+    width: 100%;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .esp-table-foot .paginador-btn {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .esp-overlay .vt-view-grid {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .esp-overlay .vt-view-grid strong {
+    margin-bottom: 6px;
+  }
+}

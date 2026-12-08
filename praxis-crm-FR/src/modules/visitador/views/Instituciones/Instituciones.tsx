@@ -18,6 +18,7 @@ import { storage } from '../../../core/lib/storage'
 import { Toast } from '../../../core/components/Toast/Toast'
 import '../Medicos/Medicos.css'
 import '../../../admin/views/Visitadores/Visitadores.css'
+import './Instituciones.css'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 delete (L.Icon.Default.prototype as any)._getIconUrl
@@ -225,7 +226,7 @@ export const InstitucionesView: React.FC<Props> = ({ onNavigate, currentView, on
   }
 
   return (
-    <div className="medicos-page">
+    <div className="medicos-page inst-visit-page">
       <header className="medicos-header">
         <button className="icon-btn" aria-label="Menú" onClick={() => setMenuOpen(true)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -260,9 +261,9 @@ export const InstitucionesView: React.FC<Props> = ({ onNavigate, currentView, on
 
         <div className="medicos-subheader">
           <span className="medicos-subtitle">Todas las instituciones registradas</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="inst-visit-subactions">
             <span className="medicos-count">{total} resultados</span>
-            <button className="vt-btn vt-btn--ver" style={{ height: 28, borderRadius: 8, fontSize: 11, fontWeight: 700 }} onClick={() => setShowCreate(true)}>+ Nueva Institución</button>
+            <button className="vt-btn vt-btn--ver inst-visit-new-btn" onClick={() => setShowCreate(true)}>+ Nueva Institución</button>
           </div>
         </div>
 
@@ -338,7 +339,7 @@ export const InstitucionesView: React.FC<Props> = ({ onNavigate, currentView, on
       )}
 
       {showCreate && (
-        <div className="vt-overlay" onClick={() => { if (!savingRef.current) setShowCreate(false) }}>
+        <div className="vt-overlay inst-visit-overlay" onClick={() => { if (!savingRef.current) setShowCreate(false) }}>
           <div className="vt-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal>
             <div className="vt-modal-head"><h3>Nueva Institución</h3><button className="vt-modal-close" onClick={() => setShowCreate(false)} aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button></div>
             <form onSubmit={handleCreate} className="vt-form">
@@ -352,12 +353,12 @@ export const InstitucionesView: React.FC<Props> = ({ onNavigate, currentView, on
                   {(ciudades ?? []).map(c => <option key={c.id} value={String(c.id)}>{c.nombre}</option>)}
                 </select>
               </label>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#1B2A4E' }}>
+              <div className="inst-visit-tipo-clasif">
+                <label className="inst-visit-particular">
                   <input type="checkbox" checked={form.esParticular} onChange={e => setForm({ ...form, esParticular: e.target.checked })} />
                   Particular
                 </label>
-                <div style={{ flex: 1.6 }}>
+                <div className="inst-visit-clasif">
                   <ClasificacionPicker value={form.clasificacion} onChange={v => setForm({ ...form, clasificacion: v })} />
                 </div>
               </div>

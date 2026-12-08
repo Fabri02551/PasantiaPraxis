@@ -1,1 +1,35 @@
-/* Reuses styles from Dashboard.css (.admin-layout, .admin-main, .admin-content) */
+.admin-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f1f4f8;
+  min-width: 0;
+  max-width: 100vw;
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-content {
+  padding: 18px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .admin-content {
+    padding: 14px 12px 20px;
+  }
+}

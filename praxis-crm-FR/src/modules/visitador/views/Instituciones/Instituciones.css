@@ -1,0 +1,256 @@
+/* Estilos propios y responsive para Visitador > Instituciones */
+
+.inst-visit-page .medicos-subheader {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.inst-visit-subactions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inst-visit-new-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.inst-visit-page .medico-nombre,
+.inst-visit-page .medico-especialidad {
+  overflow-wrap: anywhere;
+}
+
+.inst-visit-page .medico-hospital {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.inst-visit-page .medico-hospital-dot {
+  margin-top: 4px;
+}
+
+/* Modal de detalle de institución (clases heredadas antes de refactor de Medicos.css) */
+.medico-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(27, 42, 78, 0.48);
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.medico-detail-modal {
+  width: min(520px, calc(100vw - 24px));
+  max-height: 88vh;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 18px 44px rgba(27, 42, 78, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.medico-detail-modal .leaflet-container,
+.inst-visit-overlay .leaflet-container {
+  z-index: 0;
+  isolation: isolate;
+}
+
+.medico-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.medico-detail-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1B2A4E;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.medico-detail-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e8ecf1;
+  background: #fff;
+  color: #1B2A4E;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.medico-detail-esp {
+  font-size: 12px;
+  color: #6b7a99;
+  overflow-wrap: anywhere;
+}
+
+.medico-detail-asignado {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+  width: fit-content;
+  margin-top: 2px;
+}
+
+.medico-detail-asignado.asignado {
+  background: #e6f7ed;
+  color: #0e502e;
+  border: 1px solid #a7f3d0;
+}
+
+.medico-detail-asignado.no-asignado {
+  background: #fef2f2;
+  color: #9b1c1c;
+  border: 1px solid #fecaca;
+}
+
+.medico-detail-primary {
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 10px;
+  background: #1B2A4E;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.medico-detail-primary:hover {
+  background: #16213a;
+}
+
+/* Modal crear institución encima del header sticky (z-index: 1000) */
+.inst-visit-overlay {
+  z-index: 1100;
+}
+
+.inst-visit-tipo-clasif {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.inst-visit-particular {
+  flex: 1;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 7px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #1B2A4E;
+  cursor: pointer;
+}
+
+.inst-visit-particular input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.inst-visit-clasif {
+  flex: 1.6;
+  min-width: 0;
+}
+
+/* Indicador flotante de guardado */
+.inst-visit-page .medicos-busy {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1B2A4E;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(27, 42, 78, 0.25);
+}
+
+.inst-visit-page .medicos-busy-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #F9B233;
+  border-radius: 50%;
+  animation: inst-visit-spin 0.75s linear infinite;
+}
+
+@keyframes inst-visit-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+  .medico-detail-overlay {
+    padding: 10px;
+    place-items: end center;
+  }
+
+  .medico-detail-modal {
+    width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    border-radius: 14px;
+    padding: 16px;
+  }
+
+  .medico-detail-modal .vt-view-grid {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 7px 10px;
+    align-items: baseline;
+  }
+
+  .medico-detail-modal .vt-view-grid strong {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 520px) {
+  .inst-visit-tipo-clasif {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .inst-visit-page .medicos-subheader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inst-visit-subactions {
+    justify-content: space-between;
+    width: 100%;
+  }
+}
