@@ -247,17 +247,168 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.cartera-ver-label {
+.cartera-req-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
   font-size: 11px;
   font-weight: 700;
-  color: #2d9c9c;
-  background: #f0fafa;
-  border: 1px solid #cde8e8;
-  padding: 4px 9px;
-  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   white-space: nowrap;
+}
+
+.cartera-req-btn--edit {
+  background: #F9B233;
+  border-color: #F9B233;
+  color: #fff;
+}
+
+.cartera-req-btn--edit:hover {
+  background: #e89a00;
+}
+
+.cartera-req-btn--delete {
+  background: #e94e6b;
+  border-color: #e94e6b;
+  color: #fff;
+}
+
+.cartera-req-btn--delete:hover {
+  background: #d9445f;
+}
+
+.cartera-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #fef6e7;
+  border: 1px solid #fde3b0;
+  color: #b77900;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cartera-detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f4f8;
+}
+
+.cartera-detail-actions .cartera-req-btn {
+  height: 36px;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.cartera-pending-notice {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 3px solid #f59e0b;
+  font-size: 11.5px;
+  color: #78350f;
+  line-height: 1.4;
+}
+
+.cartera-req-overlay {
+  z-index: 1200;
+}
+
+.cartera-req-overlay .leaflet-container {
+  z-index: 0;
+  isolation: isolate;
+}
+
+.cartera-req-notice {
+  grid-column: 1 / -1;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  color: #1e3a8a;
+  line-height: 1.4;
+}
+
+.cartera-tipo-clasif-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.cartera-particular-check {
+  flex: 1;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 7px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #1B2A4E;
+  cursor: pointer;
+}
+
+.cartera-particular-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.cartera-clasif-wrap {
+  flex: 1.6;
+  min-width: 0;
+}
+
+.cartera-notif-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e94e6b;
+  border: 2px solid #1b2a4e;
+}
+
+.cartera-header .notification-btn {
+  position: relative;
+}
+
+@media (max-width: 520px) {
+  .cartera-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .cartera-card-right {
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px dashed #eef1f5;
+  }
+
+  .cartera-tipo-clasif-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
 }
 
 .cartera-chevron {

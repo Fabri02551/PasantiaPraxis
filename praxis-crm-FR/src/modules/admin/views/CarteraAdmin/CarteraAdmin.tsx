@@ -8,7 +8,13 @@ import { especialidadService, type Especialidad } from '../../../core/services/e
 import { ciudadService, type Ciudad } from '../../../core/services/ciudad.service'
 import { ClasificacionPicker } from '../../../core/components/ClasificacionPicker/ClasificacionPicker'
 import { MapPicker } from '../../components/MapPicker/MapPicker'
+import { SolicitudReviewModal } from '../../components/SolicitudReviewModal/SolicitudReviewModal'
 import { Toast } from '../../../core/components/Toast/Toast'
+import {
+  SOLICITUDES_UPDATED_EVENT,
+  solicitudService,
+  type SolicitudCarteraBE,
+} from '../../../core/services/solicitud.service'
 import { getInitials, avatarStyle } from '../../../core/utils/avatar'
 import { normalizeUbicaciones, type UbicacionMedico } from '../../../core/utils/medicoDireccion'
 import './CarteraAdmin.css'
@@ -80,6 +86,23 @@ export const CarteraAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
   const [seleccionadosIds, setSeleccionadosIds] = useState<number[]>([])
   const [bulkDestinoId, setBulkDestinoId] = useState<string>('')
   const [transferring, setTransferring] = useState(false)
+  const [solicitudesPendientes, setSolicitudesPendientes] = useState<SolicitudCarteraBE[]>([])
+  const [reviewingSolicitud, setReviewingSolicitud] = useState<SolicitudCarteraBE | null>(null)
+
+  const cargarSolicitudesPendientes = useCallback(async () => {
+    try {
+      const list = await solicitudService.listarAdmin('pendiente')
+      setSolicitudesPendientes(Array.isArray(list) ? list : [])
+    } catch {
+      /* silencioso */
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarSolicitudesPendientes()
+    window.addEventListener(SOLICITUDES_UPDATED_EVENT, cargarSolicitudesPendientes)
+    return () => window.removeEventListener(SOLICITUDES_UPDATED_EVENT, cargarSolicitudesPendientes)
+  }, [cargarSolicitudesPendientes])
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' | 'info') => {
     setToast({ msg, type })
@@ -462,6 +485,37 @@ export const CarteraAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
 
   return (
     <AdminLayout currentView={currentView} onNavigate={onNavigate} onLogout={onLogout} title="Cartera de Visitadores">
+      {solicitudesPendientes.length > 0 && (
+        <section className="ca-solicitudes-banner">
+          <div className="ca-solicitudes-head">
+            <h3>Solicitudes pendientes de aprobación en carteras</h3>
+            <span className="ca-solicitudes-count">
+              {solicitudesPendientes.length} {solicitudesPendientes.length === 1 ? 'pendiente' : 'pendientes'}
+            </span>
+          </div>
+          <div className="ca-solicitudes-list">
+            {solicitudesPendientes.map((s) => (
+              <div key={s.id} className="ca-solicitud-row">
+                <div className="ca-solicitud-info">
+                  <span className="ca-solicitud-title">
+                    <span className={`ca-solicitud-tag ca-solicitud-tag--${s.accion}`}>
+                      {s.accion === 'editar' ? 'Edición' : 'Eliminación'}
+                    </span>
+                    {s.entidad_nombre} ({s.entidad_tipo === 'medico' ? 'Médico' : 'Institución'})
+                  </span>
+                  <span className="ca-solicitud-sub">
+                    Solicitado por <strong>{s.visitador_nombre || `Visitador #${s.visitador_id}`}</strong>
+                    {s.motivo_visitador ? ` · Motivo: "${s.motivo_visitador}"` : ''}
+                  </span>
+                </div>
+                <button type="button" className="ca-solicitud-btn" onClick={() => setReviewingSolicitud(s)}>
+                  Revisar solicitud
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="cartera-admin-layout">
         <aside className="cartera-admin-sidebar">
           <div className="cartera-admin-sidebar-header">
@@ -903,6 +957,22 @@ export const CarteraAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
         )}
 
         {toast && <Toast message={toast.msg} type={toast.type} onClose={() => setToast(null)} />}
+
+        {reviewingSolicitud && (
+          <SolicitudReviewModal
+            solicitud={reviewingSolicitud}
+            onClose={() => setReviewingSolicitud(null)}
+            onResolved={(res) => {
+              cargarSolicitudesPendientes()
+              if (res.estado === 'aprobada') {
+                setCarterasCache({})
+                showToast(`Solicitud aprobada ✓ Se aplicó en ${res.entidad_nombre}`, 'success')
+              } else {
+                showToast(`Solicitud rechazada · ${res.entidad_nombre}`, 'info')
+              }
+            }}
+          />
+        )}
       </div>
     </AdminLayout>
   )

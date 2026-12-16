@@ -46,6 +46,10 @@ import (
 	personarepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/repository"
 	personaroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/routes"
 	personasvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/services"
+	solicitudhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/solicitud/handlers"
+	solicitudrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/solicitud/repository"
+	solicitudroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/solicitud/routes"
+	solicitudsvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/solicitud/services"
 	ventasclient "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/client"
 	ventashandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/handlers"
 	ventasroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/routes"
@@ -148,6 +152,12 @@ func main() {
 	visitaSvc := visitasvc.NewVisitaService(visitaRepo)
 	visitaHandler := visitalhandlers.NewVisitaHandler(visitaSvc)
 	visitaroutes.Register(mux, visitaHandler, cfg.JWTSecret)
+
+	// Solicitudes de edición/baja de cartera con aprobación de Admin
+	solicitudRepo := solicitudrepo.NewSolicitudRepository(pool)
+	solicitudSvc := solicitudsvc.NewSolicitudService(solicitudRepo)
+	solicitudHandler := solicitudhandlers.NewSolicitudHandler(solicitudSvc)
+	solicitudroutes.Register(mux, solicitudHandler, cfg.JWTSecret)
 
 	// Ventas module: proxy autenticado hacia praxis-sales-BE. Si el
 	// microservicio no está disponible, el endpoint responde con

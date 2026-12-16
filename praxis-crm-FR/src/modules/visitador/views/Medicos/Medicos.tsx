@@ -416,17 +416,14 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
                 </div>
 
                 <div className="medmed-actions">
-                  <button className="medmed-btn medmed-btn--complete" onClick={completarVisita} disabled={completando || !onCompletar}>
+                  <button
+                    className="medmed-btn medmed-btn--complete"
+                    style={{ gridColumn: '1 / -1' }}
+                    onClick={completarVisita}
+                    disabled={completando || !onCompletar}
+                  >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M20 6L9 17l-5-5" /></svg>
                     {completando ? 'Preparando…' : 'Completar visita'}
-                  </button>
-                  <button className="medmed-btn medmed-btn--edit" onClick={() => setEditing(true)}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
-                    Editar
-                  </button>
-                  <button className="medmed-btn medmed-btn--delete" onClick={() => setDeleting(true)}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></svg>
-                    Eliminar
                   </button>
                 </div>
               </section>
