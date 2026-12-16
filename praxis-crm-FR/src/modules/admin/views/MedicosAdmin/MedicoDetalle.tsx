@@ -120,7 +120,6 @@ export const MedicoDetalleAdmin: React.FC<Props> = ({
   const especialidad = snapshot ? especialidadPorMedico(snapshot, medico) : '—'
   const institucion = institucionDeMedico(medico)
   const activo = medico?.status !== false
-  const usaVentas = snapshot?.ventasFuente === 'sales'
   const rows = useMemo(
     () => visitasDelMes.map((v) => ({ visita: v, resumen: snapshot ? resumenDeVisita(snapshot, v) : null })),
     [visitasDelMes, snapshot],
@@ -232,19 +231,19 @@ export const MedicoDetalleAdmin: React.FC<Props> = ({
 
           <div className="md-kpis">
             <div className="md-kpi">
-              <div className="md-kpi-head"><span>N.° de boletas del mes</span><i style={{ background: '#0e9a9e' }} /></div>
+              <div className="md-kpi-head"><span>Cantidad de ítems vendidos</span><i style={{ background: '#0e9a9e' }} /></div>
               <strong>{formatEntero(metrica?.papeletas ?? 0)}</strong>
-              <small>{usaVentas ? 'Ítems de venta' : 'Estudios solicitados'}</small>
+              <small>Ítems en órdenes de venta</small>
             </div>
             <div className="md-kpi">
               <div className="md-kpi-head"><span>N.° de ventas</span><i style={{ background: '#0e9a9e' }} /></div>
               <strong>{formatEntero(metrica?.ventas ?? 0)}</strong>
-              <small>{usaVentas ? 'Órdenes de venta' : 'Visitas con estudio'}</small>
+              <small>Órdenes de venta</small>
             </div>
             <div className="md-kpi">
               <div className="md-kpi-head"><span>Ingresos</span><i style={{ background: '#0e9a9e' }} /></div>
               <strong>{formatMoney(metrica?.ingresos ?? 0)}</strong>
-              <small>{usaVentas ? 'Sincronizado con ventas' : 'Pesos · estimación CRM'}</small>
+              <small>Microservicio de ventas</small>
             </div>
             <div className="md-kpi">
               <div className="md-kpi-head"><span>Frecuencia de visitas</span><i style={{ background: '#0e9a9e' }} /></div>
@@ -259,7 +258,7 @@ export const MedicoDetalleAdmin: React.FC<Props> = ({
             <div className="md-kpi">
               <div className="md-kpi-head"><span>Pacientes enviados</span><i style={{ background: '#0e9a9e' }} /></div>
               <strong>{formatEntero(metrica?.pacientes ?? 0)}</strong>
-              <small>{usaVentas ? 'Pacientes únicos' : 'Total del mes'}</small>
+              <small>Pacientes únicos</small>
             </div>
           </div>
 
@@ -299,7 +298,7 @@ export const MedicoDetalleAdmin: React.FC<Props> = ({
                   <tr>
                     <th>Fecha</th>
                     <th>Visitador</th>
-                    <th>Boletas</th>
+                    <th>Cantidad de ítems vendidos</th>
                     <th>Ventas</th>
                     <th>Pacientes</th>
                     <th>Ingresos</th>

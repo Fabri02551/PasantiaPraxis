@@ -17,19 +17,16 @@ import { hospitalFromDireccion, normalizeUbicaciones, type UbicacionMedico } fro
  * Capa de datos y métricas del panel.
  *
  * Las visitas, las firmas y el GPS siguen viniendo del CRM. Las métricas
- * comerciales (boletas/papeletas, ventas, pacientes enviados e ingresos) se
- * leen del microservicio de ventas (`orden` + `orderitem` + `paciente`) a
- * través del proxy autenticado `GET /api/ventas/analitica`:
+ * comerciales (cantidad de ítems vendidos, ventas, pacientes enviados e
+ * ingresos) se leen exclusivamente del microservicio de ventas (`orden` +
+ * `orderitem` + `paciente`) a través del proxy autenticado
+ * `GET /api/ventas/analitica`:
  *
- *   - papeletas/boletas  -> líneas de `orderitem` de las órdenes del período
- *   - ventas             -> cantidad de órdenes
- *   - pacientes enviados -> pacientes únicos de esas órdenes
- *   - ingresos           -> SUM(orden.montototal)
- *   - exámenes top       -> descripciones de `orderitem`
- *
- * Si el microservicio no está disponible o todavía no tiene órdenes, la capa
- * mantiene el respaldo histórico del CRM (`visita_laboratorio`) para que los
- * tableros no queden vacíos. `ventasFuente` indica cuál se está usando.
+ *   - papeletas (ítems vendidos) -> líneas de `orderitem` de las órdenes del período
+ *   - ventas                     -> cantidad de órdenes
+ *   - pacientes enviados         -> pacientes únicos de esas órdenes
+ *   - ingresos                   -> SUM(orden.montototal)
+ *   - exámenes top               -> descripciones de `orderitem`
  */
 
 export const esRealizada = (v: VisitaBE) => v.registrada === true || v.estado === 'realizada'
@@ -457,32 +454,17 @@ export type ResumenVisita = {
   fuente: FuenteComercial
 }
 
-/** Totales comerciales de UNA visita. */
+/** Totales comerciales de UNA visita (exclusivamente desde el microservicio de ventas). */
 export function resumenDeVisita(s: AnalyticsSnapshot, v: VisitaBE): ResumenVisita {
   const labs = labsDeVisita(s, v.id)
-
-  if (s.ventasFuente === 'sales') {
-    const ventas = ventasDeVisita(s, v)
-    return {
-      boletas: ventas.reduce((acc, venta) => acc + itemsDeVenta(venta).length, 0),
-      ventas: ventas.length,
-      pacientes: new Set(ventas.map((venta) => venta.idpaciente)).size,
-      ingresos: Math.round(ventas.reduce((acc, venta) => acc + ingresoDeVenta(venta), 0) * 100) / 100,
-      labs,
-      fuente: 'sales',
-    }
-  }
-
-  const ingresos = labs.length > 0
-    ? labs.reduce((acc, l) => acc + Number(l.costo) * Number(l.cantidad), 0)
-    : Number(v.ingreso ?? 0) || 0
+  const ventas = ventasDeVisita(s, v)
   return {
-    boletas: labs.length,
-    ventas: labs.length > 0 || ingresos > 0 ? 1 : 0,
-    pacientes: labs.reduce((acc, l) => acc + Number(l.cantidad), 0),
-    ingresos: Math.round(ingresos * 100) / 100,
+    boletas: ventas.reduce((acc, venta) => acc + itemsDeVenta(venta).length, 0),
+    ventas: ventas.length,
+    pacientes: new Set(ventas.map((venta) => venta.idpaciente)).size,
+    ingresos: Math.round(ventas.reduce((acc, venta) => acc + ingresoDeVenta(venta), 0) * 100) / 100,
     labs,
-    fuente: 'crm',
+    fuente: 'sales',
   }
 }
 
@@ -708,9 +690,9 @@ function indiceSemana(semanas: { inicio: Date; fin: Date }[], d: Date): number {
 
 /**
  * Calcula las métricas de un período. `visitas` puede venir ya filtrada por
- * médico/visitador: de ahí sale el conteo de visitas del CRM. Los indicadores
- * comerciales salen de las órdenes de venta cuando `ventasFuente='sales'`; si
- * no, se conserva el respaldo de `visita_laboratorio`.
+ * médico/visitador: de ahí sale únicamente el conteo de visitas del CRM.
+ * Todos los indicadores comerciales (ítems vendidos, ventas, pacientes e
+ * ingresos) provienen exclusivamente del microservicio de ventas (`orden` + `orderitem`).
  */
 export function calcularMetricas(
   s: AnalyticsSnapshot,
@@ -733,70 +715,36 @@ export function calcularMetricas(
 
   const snapIdx = getIndex(s)
 
-  if (s.ventasFuente === 'sales') {
-    let ventas: VentaBE[]
-    if (alcance.medicoId != null && alcance.visitadorId == null) {
-      ventas = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
-    } else if (alcance.visitadorId != null && alcance.medicoId == null) {
-      ventas = snapIdx.ventasByVisitadorMes.get(`${alcance.visitadorId}|${mes}`) ?? []
-    } else if (alcance.medicoId == null && alcance.visitadorId == null) {
-      ventas = snapIdx.ventasByMes.get(mes) ?? []
-    } else {
-      const base = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
-      ventas = base.filter((venta) => visitadorDeVenta(s, venta) === alcance.visitadorId)
-    }
-
-    out.ventas = ventas.length
-    out.papeletas = ventas.reduce((acc, venta) => acc + itemsDeVenta(venta).length, 0)
-    out.pacientes = new Set(ventas.map((venta) => venta.idpaciente)).size
-    out.ingresos = ventas.reduce((acc, venta) => acc + ingresoDeVenta(venta), 0)
-
-    const pacientesSemana = semanas.map(() => new Set<number>())
-    for (const venta of ventas) {
-      const d = fechaDeVenta(venta)
-      if (!d) continue
-      const idx = indiceSemana(semanas, d)
-      if (idx < 0) continue
-      const punto = out.porSemana[idx]
-      punto.ventas += 1
-      punto.papeletas += itemsDeVenta(venta).length
-      punto.ingresos += ingresoDeVenta(venta)
-      pacientesSemana[idx].add(venta.idpaciente)
-    }
-    out.porSemana.forEach((punto, i) => { punto.pacientes = pacientesSemana[i].size })
+  let ventas: VentaBE[]
+  if (alcance.medicoId != null && alcance.visitadorId == null) {
+    ventas = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
+  } else if (alcance.visitadorId != null && alcance.medicoId == null) {
+    ventas = snapIdx.ventasByVisitadorMes.get(`${alcance.visitadorId}|${mes}`) ?? []
+  } else if (alcance.medicoId == null && alcance.visitadorId == null) {
+    ventas = snapIdx.ventasByMes.get(mes) ?? []
   } else {
-    // Respaldo: estudios cargados en la visita del CRM.
-    const porVisita = snapIdx.labsByVisita
-
-    for (const v of visitas) {
-      if (!esRealizada(v)) continue
-      const d = fechaDeVisitaReal(v)
-      if (!d || mesKey(d) !== mes) continue
-      const propios = porVisita.get(v.id) ?? []
-      const ingreso = propios.length > 0
-        ? propios.reduce((acc, l) => acc + Number(l.costo) * Number(l.cantidad), 0)
-        : Number(v.ingreso ?? 0) || 0
-      out.ingresos += ingreso
-      if (propios.length > 0) {
-        out.papeletas += propios.length
-        out.ventas += 1
-        out.pacientes += propios.reduce((acc, l) => acc + Number(l.cantidad), 0)
-      } else if (ingreso > 0) {
-        out.ventas += 1
-      }
-
-      const idx = indiceSemana(semanas, d)
-      if (idx >= 0) {
-        const p = out.porSemana[idx]
-        p.ingresos += ingreso
-        if (propios.length > 0) {
-          p.ventas += 1
-          p.papeletas += propios.length
-          p.pacientes += propios.reduce((acc, l) => acc + Number(l.cantidad), 0)
-        }
-      }
-    }
+    const base = snapIdx.ventasByMedicoMes.get(`${alcance.medicoId}|${mes}`) ?? []
+    ventas = base.filter((venta) => visitadorDeVenta(s, venta) === alcance.visitadorId)
   }
+
+  out.ventas = ventas.length
+  out.papeletas = ventas.reduce((acc, venta) => acc + itemsDeVenta(venta).length, 0)
+  out.pacientes = new Set(ventas.map((venta) => venta.idpaciente)).size
+  out.ingresos = ventas.reduce((acc, venta) => acc + ingresoDeVenta(venta), 0)
+
+  const pacientesSemana = semanas.map(() => new Set<number>())
+  for (const venta of ventas) {
+    const d = fechaDeVenta(venta)
+    if (!d) continue
+    const idx = indiceSemana(semanas, d)
+    if (idx < 0) continue
+    const punto = out.porSemana[idx]
+    punto.ventas += 1
+    punto.papeletas += itemsDeVenta(venta).length
+    punto.ingresos += ingresoDeVenta(venta)
+    pacientesSemana[idx].add(venta.idpaciente)
+  }
+  out.porSemana.forEach((punto, i) => { punto.pacientes = pacientesSemana[i].size })
 
   out.ingresos = Math.round(out.ingresos * 100) / 100
   out.porSemana.forEach((p) => { p.ingresos = Math.round(p.ingresos * 100) / 100 })
@@ -903,43 +851,22 @@ export function topExamenes(
   limite = 8,
   mesesFiltro?: Set<string>,
 ): FilaExamen[] {
-  if (s.ventasFuente === 'sales') {
-    let meses = mesesFiltro
-    if (!meses && filtroVisitas) {
-      meses = new Set<string>()
-      for (const v of s.visitas) {
-        if (!filtroVisitas.has(v.id)) continue
-        const d = fechaDeVisitaReal(v)
-        if (d) meses.add(mesKey(d))
-      }
+  let meses = mesesFiltro
+  if (!meses && filtroVisitas) {
+    meses = new Set<string>()
+    for (const v of s.visitas) {
+      if (!filtroVisitas.has(v.id)) continue
+      const d = fechaDeVisitaReal(v)
+      if (d) meses.add(mesKey(d))
     }
-    const ventas = meses
-      ? s.ventas.filter((venta) => {
-          const d = fechaDeVenta(venta)
-          return d != null && meses!.has(mesKey(d))
-        })
-      : s.ventas
-    return topExamenesDeVentas(s, ventas, limite)
   }
-
-  const map = new Map<string, FilaExamen>()
-  for (const l of s.labs) {
-    if (mesesFiltro) {
-      const d = l.fecha_visita ? new Date(l.fecha_visita) : null
-      if (!d || Number.isNaN(d.getTime()) || !mesesFiltro.has(mesKey(d))) continue
-    } else if (filtroVisitas && !filtroVisitas.has(l.visita_id)) {
-      continue
-    }
-    const key = normalizarTexto(l.nombre)
-    const cur = map.get(key) ?? { nombre: l.nombre, area: l.area, unidades: 0, lineas: 0, ingresos: 0 }
-    cur.unidades += Number(l.cantidad)
-    cur.lineas += 1
-    cur.ingresos += Number(l.costo) * Number(l.cantidad)
-    map.set(key, cur)
-  }
-  return [...map.values()]
-    .sort((a, b) => b.unidades - a.unidades || b.ingresos - a.ingresos)
-    .slice(0, limite)
+  const ventas = meses
+    ? s.ventas.filter((venta) => {
+        const d = fechaDeVenta(venta)
+        return d != null && meses!.has(mesKey(d))
+      })
+    : s.ventas
+  return topExamenesDeVentas(s, ventas, limite)
 }
 
 export function visitasRealizadasEnMes(s: AnalyticsSnapshot, mes: string): VisitaBE[] {
@@ -993,165 +920,90 @@ export type FilaMedicoPorVisitador = {
 }
 
 /**
- * El médico con más ventas de cada visitador en el mes. Cuando el
- * microservicio de ventas está disponible se usa `orden`; si no, se conserva
- * el conteo de visitas del CRM como respaldo.
+ * El médico con más ventas de cada visitador en el mes (desde `orden` del microservicio de ventas).
  */
 export function topMedicoPorVisitador(
   s: AnalyticsSnapshot,
   mes: string,
   limiteVisitadores = 8,
 ): FilaMedicoPorVisitador[] {
-  if (s.ventasFuente === 'sales') {
-    const porVisitador = new Map<number, Map<number, { ventas: number; ingresos: number }>>()
-    for (const venta of ventasEnMes(s, mes)) {
-      const visitadorId = visitadorDeVenta(s, venta)
-      if (visitadorId == null) continue
-      const medicos = porVisitador.get(visitadorId) ?? new Map<number, { ventas: number; ingresos: number }>()
-      const actual = medicos.get(venta.idmedico) ?? { ventas: 0, ingresos: 0 }
-      actual.ventas += 1
-      actual.ingresos += ingresoDeVenta(venta)
-      medicos.set(venta.idmedico, actual)
-      porVisitador.set(visitadorId, medicos)
-    }
-    return [...porVisitador.entries()]
-      .map(([visitadorId, medicos]) => {
-        const top = [...medicos.entries()].sort(
-          (a, b) => b[1].ventas - a[1].ventas || b[1].ingresos - a[1].ingresos,
-        )[0]
-        if (!top) return null
-        const [medicoId, stats] = top
-        return {
-          visitadorId,
-          visitador: nombreVisitadorPorId(s, visitadorId),
-          medico: nombreMedicoPorId(s, medicoId),
-          ventas: stats.ventas,
-          ingresos: stats.ingresos,
-        }
-      })
-      .filter((fila): fila is FilaMedicoPorVisitador => fila != null)
-      .sort((a, b) => b.ventas - a.ventas || b.ingresos - a.ingresos)
-      .slice(0, limiteVisitadores)
-  }
-
-  const porVisitador = new Map<number, Map<number, number>>()
-  for (const v of visitasRealizadasEnMes(s, mes)) {
-    if (v.id_medico == null) continue
-    const m = porVisitador.get(v.id_visitador) ?? new Map<number, number>()
-    m.set(v.id_medico, (m.get(v.id_medico) ?? 0) + 1)
-    porVisitador.set(v.id_visitador, m)
+  const porVisitador = new Map<number, Map<number, { ventas: number; ingresos: number }>>()
+  for (const venta of ventasEnMes(s, mes)) {
+    const visitadorId = visitadorDeVenta(s, venta)
+    if (visitadorId == null) continue
+    const medicos = porVisitador.get(visitadorId) ?? new Map<number, { ventas: number; ingresos: number }>()
+    const actual = medicos.get(venta.idmedico) ?? { ventas: 0, ingresos: 0 }
+    actual.ventas += 1
+    actual.ingresos += ingresoDeVenta(venta)
+    medicos.set(venta.idmedico, actual)
+    porVisitador.set(visitadorId, medicos)
   }
   return [...porVisitador.entries()]
     .map(([visitadorId, medicos]) => {
-      const [medicoId, visitas] = [...medicos.entries()].sort((a, b) => b[1] - a[1])[0] ?? [0, 0]
+      const top = [...medicos.entries()].sort(
+        (a, b) => b[1].ventas - a[1].ventas || b[1].ingresos - a[1].ingresos,
+      )[0]
+      if (!top) return null
+      const [medicoId, stats] = top
       return {
         visitadorId,
         visitador: nombreVisitadorPorId(s, visitadorId),
         medico: nombreMedicoPorId(s, medicoId),
-        ventas: visitas,
-        ingresos: 0,
+        ventas: stats.ventas,
+        ingresos: stats.ingresos,
       }
     })
-    .sort((a, b) => b.ventas - a.ventas)
+    .filter((fila): fila is FilaMedicoPorVisitador => fila != null)
+    .sort((a, b) => b.ventas - a.ventas || b.ingresos - a.ingresos)
     .slice(0, limiteVisitadores)
 }
 
 /**
- * Ranking de médicos de un visitador. Con ventas disponibles se ordena por
- * cantidad de órdenes y se muestra el ingreso; sin ventas, por visitas.
+ * Ranking de médicos de un visitador según órdenes e ingresos del microservicio de ventas.
  */
 export function rankingMedicosPorVisitador(
   s: AnalyticsSnapshot,
   mes: string,
   visitadorId?: number | null,
 ): FilaRanking[] {
-  if (s.ventasFuente === 'sales') {
-    const acumulado = new Map<number, { ventas: number; ingresos: number }>()
-    for (const venta of ventasEnMes(s, mes)) {
-      if (visitadorId != null && visitadorDeVenta(s, venta) !== visitadorId) continue
-      const actual = acumulado.get(venta.idmedico) ?? { ventas: 0, ingresos: 0 }
-      actual.ventas += 1
-      actual.ingresos += ingresoDeVenta(venta)
-      acumulado.set(venta.idmedico, actual)
-    }
-    return [...acumulado.entries()]
-      .map(([id, stats]) => ({
-        id,
-        nombre: nombreMedicoPorId(s, id),
-        valor: stats.ventas,
-        extra: formatMoney(stats.ingresos),
-      }))
-      .sort((a, b) => b.valor - a.valor)
-      .slice(0, 8)
-  }
-
-  const acumulado = new Map<number, { visitas: number; ingresos: number }>()
-  for (const v of visitasRealizadasEnMes(s, mes)) {
-    if (v.id_medico == null) continue
-    if (visitadorId != null && v.id_visitador !== visitadorId) continue
-    const actual = acumulado.get(v.id_medico) ?? { visitas: 0, ingresos: 0 }
-    actual.visitas += 1
-    actual.ingresos += resumenDeVisita(s, v).ingresos
-    acumulado.set(v.id_medico, actual)
+  const acumulado = new Map<number, { ventas: number; ingresos: number }>()
+  for (const venta of ventasEnMes(s, mes)) {
+    if (visitadorId != null && visitadorDeVenta(s, venta) !== visitadorId) continue
+    const actual = acumulado.get(venta.idmedico) ?? { ventas: 0, ingresos: 0 }
+    actual.ventas += 1
+    actual.ingresos += ingresoDeVenta(venta)
+    acumulado.set(venta.idmedico, actual)
   }
   return [...acumulado.entries()]
     .map(([id, stats]) => ({
       id,
       nombre: nombreMedicoPorId(s, id),
-      valor: stats.visitas,
+      valor: stats.ventas,
       extra: formatMoney(stats.ingresos),
     }))
     .sort((a, b) => b.valor - a.valor)
     .slice(0, 8)
 }
 
-/** El examen más solicitado por cada médico (top médicos del mes). */
+/** El examen más vendido por cada médico (top médicos del mes en el microservicio de ventas). */
 export function topLaboratorioPorMedico(
   s: AnalyticsSnapshot,
   mes: string,
   limiteMedicos = 6,
 ): { medicoId: number; medico: string; laboratorio: string; area: string; unidades: number }[] {
-  if (s.ventasFuente === 'sales') {
-    const ventasPorMedico = new Map<number, VentaBE[]>()
-    for (const venta of ventasEnMes(s, mes)) {
-      const arr = ventasPorMedico.get(venta.idmedico) ?? []
-      arr.push(venta)
-      ventasPorMedico.set(venta.idmedico, arr)
-    }
-    const topIds = [...ventasPorMedico.entries()]
-      .sort((a, b) => b[1].length - a[1].length)
-      .slice(0, limiteMedicos)
-      .map(([id]) => id)
-
-    return topIds.map((medicoId) => {
-      const top = topExamenesDeVentas(s, ventasPorMedico.get(medicoId) ?? [], 1)[0]
-      return {
-        medicoId,
-        medico: nombreMedicoPorId(s, medicoId),
-        laboratorio: top?.nombre ?? 'Sin estudios',
-        area: top?.area ?? '—',
-        unidades: top?.unidades ?? 0,
-      }
-    })
+  const ventasPorMedico = new Map<number, VentaBE[]>()
+  for (const venta of ventasEnMes(s, mes)) {
+    const arr = ventasPorMedico.get(venta.idmedico) ?? []
+    arr.push(venta)
+    ventasPorMedico.set(venta.idmedico, arr)
   }
-
-  const visitas = visitasRealizadasEnMes(s, mes)
-  const visitasPorMedico = new Map<number, Set<number>>()
-  for (const v of visitas) {
-    if (v.id_medico == null) continue
-    const set = visitasPorMedico.get(v.id_medico) ?? new Set<number>()
-    set.add(v.id)
-    visitasPorMedico.set(v.id_medico, set)
-  }
-  const topIds = [...visitasPorMedico.entries()]
-    .sort((a, b) => b[1].size - a[1].size)
+  const topIds = [...ventasPorMedico.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
     .slice(0, limiteMedicos)
     .map(([id]) => id)
 
   return topIds.map((medicoId) => {
-    const ids = visitasPorMedico.get(medicoId) ?? new Set<number>()
-    const examenes = topExamenes(s, ids, 1)
-    const top = examenes[0]
+    const top = topExamenesDeVentas(s, ventasPorMedico.get(medicoId) ?? [], 1)[0]
     return {
       medicoId,
       medico: nombreMedicoPorId(s, medicoId),
@@ -1287,16 +1139,16 @@ async function cargarVentas(query: VentasQuery): Promise<VentasCargadas> {
   try {
     const data = await ventaService.analitica(query)
     if (!data?.disponible) {
-      return { ventas: [], fuente: 'crm', estado: 'error' }
+      return { ventas: [], fuente: 'sales', estado: 'error' }
     }
     const ventas = Array.isArray(data.ordenes) ? data.ordenes : []
     return {
       ventas,
-      fuente: ventas.length > 0 ? 'sales' : 'crm',
+      fuente: 'sales',
       estado: ventas.length > 0 ? 'ok' : 'sin-datos',
     }
   } catch {
-    return { ventas: [], fuente: 'crm', estado: 'error' }
+    return { ventas: [], fuente: 'sales', estado: 'error' }
   }
 }
 
@@ -1350,7 +1202,7 @@ export function getAnalyticsSnapshot(force = false): Promise<AnalyticsSnapshot> 
 
     const ventasCargadas: VentasCargadas = rventas.status === 'fulfilled'
       ? rventas.value
-      : { ventas: [], fuente: 'crm', estado: 'error' }
+      : { ventas: [], fuente: 'sales', estado: 'error' }
 
     return {
       visitas,
@@ -1413,7 +1265,7 @@ export async function getDetalleMedicoVisitador(medicoId: number): Promise<{
 
   const ventasCargadas: VentasCargadas = rventas.status === 'fulfilled'
     ? rventas.value
-    : { ventas: [], fuente: 'crm', estado: 'error' }
+    : { ventas: [], fuente: 'sales', estado: 'error' }
 
   return {
     medico,

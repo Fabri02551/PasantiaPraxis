@@ -253,7 +253,6 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
   }, [detalle])
 
   const medicoId = selectedId != null ? Number(selectedId) : null
-  const usaVentas = snapshot?.ventasFuente === 'sales'
   const metrica = useMemo(
     () => (snapshot && medicoId != null ? metricasDeMedico(snapshot, medicoId, mes) : null),
     [snapshot, medicoId, mes],
@@ -444,14 +443,14 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
 
               <div className="medmed-kpis">
                 <div className="medmed-kpi">
-                  <div className="medmed-kpi-head"><span>N.° de boletas</span><i /></div>
+                  <div className="medmed-kpi-head"><span>Cantidad de ítems vendidos</span><i /></div>
                   <strong>{formatEntero(metrica?.papeletas ?? 0)}</strong>
-                  <small>{usaVentas ? 'Ítems de venta' : 'Estudios solicitados'}</small>
+                  <small>Ítems en órdenes de venta</small>
                 </div>
                 <div className="medmed-kpi">
                   <div className="medmed-kpi-head"><span>N.° de ventas</span><i /></div>
                   <strong>{formatEntero(metrica?.ventas ?? 0)}</strong>
-                  <small>{usaVentas ? 'Órdenes de venta' : 'Visitas con estudio'}</small>
+                  <small>Órdenes de venta</small>
                 </div>
                 <div className="medmed-kpi">
                   <div className="medmed-kpi-head"><span>Frecuencia de visitas</span><i /></div>
@@ -461,7 +460,7 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
                 <div className="medmed-kpi">
                   <div className="medmed-kpi-head"><span>Ingresos</span><i /></div>
                   <strong>{formatMoney(metrica?.ingresos ?? 0)}</strong>
-                  <small>{usaVentas ? 'Sincronizado con ventas' : 'Pesos · estimación CRM'}</small>
+                  <small>Microservicio de ventas</small>
                 </div>
                 <div className="medmed-kpi">
                   <div className="medmed-kpi-head"><span>Frecuencia de ventas</span><i /></div>
@@ -471,7 +470,7 @@ export const MedicosView: React.FC<Props> = ({ onNavigate, currentView, onLogout
                 <div className="medmed-kpi">
                   <div className="medmed-kpi-head"><span>Pacientes enviados</span><i /></div>
                   <strong>{formatEntero(metrica?.pacientes ?? 0)}</strong>
-                  <small>{usaVentas ? 'Pacientes únicos' : 'Total del mes'}</small>
+                  <small>Pacientes únicos</small>
                 </div>
               </div>
 
