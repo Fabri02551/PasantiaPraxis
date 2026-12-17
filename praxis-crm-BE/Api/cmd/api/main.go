@@ -54,14 +54,14 @@ import (
 	ventashandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/handlers"
 	ventasroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/routes"
 	ventassvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/ventas/services"
-	vhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/handlers"
-	vrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/repository"
-	vroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/routes"
-	vsvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/services"
 	visitalhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/handlers"
 	visitalrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/repository"
 	visitaroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/routes"
 	visitasvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visita/services"
+	vhandlers "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/handlers"
+	vrepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/repository"
+	vroutes "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/routes"
+	vsvc "gitlab.com/labpraxis/praxis-crm-be/api/internal/visitador/services"
 )
 
 func main() {
@@ -85,6 +85,24 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
+	})
+	mux.HandleFunc("GET /api/ready/solicitudes-cartera", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		var disponible bool
+		err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_index
+			WHERE indexrelid = to_regclass('idx_solicitud_cartera_pendiente_uniq')
+			  AND indrelid = to_regclass('solicitud_cartera') AND indisvalid AND indisunique
+		)`).Scan(&disponible)
+		if err != nil || !disponible {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(`{"solicitudes_cartera":"no_disponible"}`))
+			return
+		}
+		w.Write([]byte(`{"solicitudes_cartera":"lista"}`))
 	})
 
 	// Auth module

@@ -143,7 +143,7 @@ func (h *SolicitudHandler) Aprobar(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, repository.ErrNoEncontrado):
 			response.Error(w, http.StatusNotFound, err.Error())
-		case errors.Is(err, repository.ErrYaResuelta):
+		case errors.Is(err, repository.ErrYaResuelta), errors.Is(err, repository.ErrCarteraModificada):
 			response.Error(w, http.StatusConflict, err.Error())
 		case errors.Is(err, repository.ErrDatosInvalidos):
 			response.Error(w, http.StatusBadRequest, err.Error())

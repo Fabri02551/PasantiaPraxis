@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	medicorepo "gitlab.com/labpraxis/praxis-crm-be/api/internal/medico/repository"
 	"gitlab.com/labpraxis/praxis-crm-be/api/internal/solicitud/models"
 )
 
@@ -20,9 +19,8 @@ var (
 	ErrNoEncontrado       = errors.New("registro no encontrado")
 	ErrYaResuelta         = errors.New("la solicitud ya fue resuelta")
 	ErrDatosInvalidos     = errors.New("datos propuestos inválidos")
+	ErrCarteraModificada  = errors.New("la ficha cambió desde que se envió la solicitud")
 )
-
-var matriculaEliminadoRe = regexp.MustCompile(`^E-(\d+)$`)
 
 type SolicitudRepository struct {
 	pool *pgxpool.Pool
@@ -89,6 +87,111 @@ func scanSolicitud(scan func(dest ...any) error) (*models.SolicitudCartera, erro
 	return &item, nil
 }
 
+type consultaFila interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func leerMedico(ctx context.Context, db consultaFila, id int, bloquear bool) (models.MedicoPayload, *int, bool, error) {
+	var snap models.MedicoPayload
+	var segundoAp *string
+	var visitadorActual *int
+	var status bool
+	query := `
+		SELECT
+			p.nombre,
+			p.primer_apellido,
+			p.segundo_apellido,
+			COALESCE(p.sexo, ''),
+			COALESCE(p.correo, ''),
+			COALESCE(p.telefono, ''),
+			COALESCE(p.ci, ''),
+			TO_CHAR(p.nacimiento, 'YYYY-MM-DD'),
+			p.ciudad_id,
+			m.codigo,
+			m.matricula,
+			m.especialidad_id,
+			COALESCE(m.es_particular, false),
+			COALESCE(m.clasificacion, 0),
+			m.frecuencia_visita,
+			COALESCE(m.direccion, '{}'::jsonb),
+			COALESCE(m.notas, '{}'::jsonb),
+			m.visitador_id,
+			COALESCE(m.status, true)
+		FROM medico m
+		JOIN persona p ON p.id = m.persona_id
+		WHERE m.persona_id = $1
+	`
+	if bloquear {
+		query += " FOR UPDATE OF p, m"
+	}
+	err := db.QueryRow(ctx, query, id).Scan(
+		&snap.Nombre,
+		&snap.PrimerApellido,
+		&segundoAp,
+		&snap.Sexo,
+		&snap.Correo,
+		&snap.Telefono,
+		&snap.CI,
+		&snap.Nacimiento,
+		&snap.CiudadID,
+		&snap.Codigo,
+		&snap.Matricula,
+		&snap.EspecialidadID,
+		&snap.EsParticular,
+		&snap.Clasificacion,
+		&snap.FrecuenciaVisita,
+		&snap.Direccion,
+		&snap.Notas,
+		&visitadorActual,
+		&status,
+	)
+	if segundoAp != nil {
+		snap.SegundoApellido = *segundoAp
+	}
+	return snap, visitadorActual, status, err
+}
+
+func leerInstitucion(ctx context.Context, db consultaFila, id int, bloquear bool) (models.InstitucionPayload, *int, bool, error) {
+	var snap models.InstitucionPayload
+	var visitadorActual *int
+	var status bool
+	query := `
+		SELECT
+			nombre,
+			COALESCE(razon_social, ''),
+			COALESCE(nit, ''),
+			COALESCE(tipo_contrato, ''),
+			COALESCE(telefono, ''),
+			COALESCE(correo, ''),
+			ciudad_id,
+			COALESCE(es_particular, false),
+			COALESCE(clasificacion, 0),
+			COALESCE(direccion, '{}'::jsonb),
+			visitador_id,
+			COALESCE(status, true)
+		FROM institucion
+		WHERE id = $1
+	`
+	if bloquear {
+		query += " FOR UPDATE"
+	}
+	err := db.QueryRow(ctx, query, id).Scan(
+		&snap.Nombre,
+		&snap.RazonSocial,
+		&snap.NIT,
+		&snap.TipoContrato,
+		&snap.Telefono,
+		&snap.Correo,
+		&snap.CiudadID,
+		&snap.EsParticular,
+		&snap.Clasificacion,
+		&snap.Direccion,
+		&visitadorActual,
+		&status,
+	)
+	return snap, visitadorActual, status, err
+}
+
 func (r *SolicitudRepository) Create(ctx context.Context, visitadorID int, req models.CreateSolicitudRequest) (*models.SolicitudCartera, error) {
 	var entidadNombre string
 	var actualesBytes []byte
@@ -96,55 +199,7 @@ func (r *SolicitudRepository) Create(ctx context.Context, visitadorID int, req m
 
 	switch req.EntidadTipo {
 	case "medico":
-		var snap models.MedicoPayload
-		var segundoAp *string
-		var visitadorActual *int
-		var status bool
-		err := r.pool.QueryRow(ctx, `
-			SELECT
-				p.nombre,
-				p.primer_apellido,
-				p.segundo_apellido,
-				COALESCE(p.sexo, ''),
-				COALESCE(p.correo, ''),
-				COALESCE(p.telefono, ''),
-				COALESCE(p.ci, ''),
-				TO_CHAR(p.nacimiento, 'YYYY-MM-DD'),
-				p.ciudad_id,
-				m.codigo,
-				m.matricula,
-				m.especialidad_id,
-				COALESCE(m.es_particular, false),
-				COALESCE(m.clasificacion, 0),
-				m.frecuencia_visita,
-				COALESCE(m.direccion, '{}'::jsonb),
-				COALESCE(m.notas, '{}'::jsonb),
-				m.visitador_id,
-				COALESCE(m.status, true)
-			FROM medico m
-			JOIN persona p ON p.id = m.persona_id
-			WHERE m.persona_id = $1
-		`, req.EntidadID).Scan(
-			&snap.Nombre,
-			&snap.PrimerApellido,
-			&segundoAp,
-			&snap.Sexo,
-			&snap.Correo,
-			&snap.Telefono,
-			&snap.CI,
-			&snap.Nacimiento,
-			&snap.CiudadID,
-			&snap.Codigo,
-			&snap.Matricula,
-			&snap.EspecialidadID,
-			&snap.EsParticular,
-			&snap.Clasificacion,
-			&snap.FrecuenciaVisita,
-			&snap.Direccion,
-			&snap.Notas,
-			&visitadorActual,
-			&status,
-		)
+		snap, visitadorActual, status, err := leerMedico(ctx, r.pool, req.EntidadID, false)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNoEncontrado
 		}
@@ -156,9 +211,6 @@ func (r *SolicitudRepository) Create(ctx context.Context, visitadorID int, req m
 		}
 		if visitadorActual == nil || *visitadorActual != visitadorID {
 			return nil, ErrSinPermiso
-		}
-		if segundoAp != nil {
-			snap.SegundoApellido = *segundoAp
 		}
 		entidadNombre = strings.TrimSpace(strings.Join([]string{snap.Nombre, snap.PrimerApellido, snap.SegundoApellido}, " "))
 		entidadNombre = strings.Join(strings.Fields(entidadNombre), " ")
@@ -197,39 +249,7 @@ func (r *SolicitudRepository) Create(ctx context.Context, visitadorID int, req m
 		}
 
 	case "institucion":
-		var snap models.InstitucionPayload
-		var visitadorActual *int
-		var status bool
-		err := r.pool.QueryRow(ctx, `
-			SELECT
-				nombre,
-				COALESCE(razon_social, ''),
-				COALESCE(nit, ''),
-				COALESCE(tipo_contrato, ''),
-				COALESCE(telefono, ''),
-				COALESCE(correo, ''),
-				ciudad_id,
-				COALESCE(es_particular, false),
-				COALESCE(clasificacion, 0),
-				COALESCE(direccion, '{}'::jsonb),
-				visitador_id,
-				COALESCE(status, true)
-			FROM institucion
-			WHERE id = $1
-		`, req.EntidadID).Scan(
-			&snap.Nombre,
-			&snap.RazonSocial,
-			&snap.NIT,
-			&snap.TipoContrato,
-			&snap.Telefono,
-			&snap.Correo,
-			&snap.CiudadID,
-			&snap.EsParticular,
-			&snap.Clasificacion,
-			&snap.Direccion,
-			&visitadorActual,
-			&status,
-		)
+		snap, visitadorActual, status, err := leerInstitucion(ctx, r.pool, req.EntidadID, false)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNoEncontrado
 		}
@@ -411,15 +431,15 @@ func (r *SolicitudRepository) Aprobar(ctx context.Context, id int, adminID *int,
 	defer tx.Rollback(ctx)
 
 	var entidadTipo, accion, estado string
-	var entidadID int
-	var propuestos []byte
+	var entidadID, visitadorID int
+	var originales, propuestos json.RawMessage
 
 	err = tx.QueryRow(ctx, `
-		SELECT entidad_tipo, entidad_id, accion, estado, datos_propuestos
+		SELECT entidad_tipo, entidad_id, accion, estado, visitador_id, datos_actuales, datos_propuestos
 		FROM solicitud_cartera
 		WHERE id = $1
 		FOR UPDATE
-	`, id).Scan(&entidadTipo, &entidadID, &accion, &estado, &propuestos)
+	`, id).Scan(&entidadTipo, &entidadID, &accion, &estado, &visitadorID, &originales, &propuestos)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoEncontrado
 	}
@@ -432,142 +452,34 @@ func (r *SolicitudRepository) Aprobar(ctx context.Context, id int, adminID *int,
 
 	switch entidadTipo {
 	case "medico":
+		vigente, propietario, activo, err := leerMedico(ctx, tx, entidadID, true)
+		if err := comprobarCartera(propietario, visitadorID, activo, err); err != nil {
+			return nil, err
+		}
 		if accion == "editar" {
-			var p models.MedicoPayload
-			if err := json.Unmarshal(propuestos, &p); err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrDatosInvalidos, err)
-			}
-			var segAp *string
-			if strings.TrimSpace(p.SegundoApellido) != "" {
-				s := strings.TrimSpace(p.SegundoApellido)
-				segAp = &s
-			}
-			var nacPtr *string
-			if p.Nacimiento != nil && strings.TrimSpace(*p.Nacimiento) != "" {
-				s := strings.TrimSpace(*p.Nacimiento)
-				nacPtr = &s
-			}
-			_, err = tx.Exec(ctx, `
-				UPDATE persona
-				SET nombre = $1,
-				    primer_apellido = $2,
-				    segundo_apellido = $3,
-				    sexo = $4,
-				    correo = NULLIF($5, ''),
-				    telefono = NULLIF($6, ''),
-				    ci = NULLIF($7, ''),
-				    ciudad_id = $8,
-				    nacimiento = COALESCE($9::date, nacimiento)
-				WHERE id = $10
-			`, p.Nombre, p.PrimerApellido, segAp, p.Sexo, p.Correo, p.Telefono, p.CI, p.CiudadID, nacPtr, entidadID)
-			if err != nil {
+			if err := editarMedico(ctx, tx, entidadID, adminID, vigente, originales, propuestos); err != nil {
 				return nil, err
 			}
-
-			dirJSON := p.Direccion
-			if len(dirJSON) == 0 {
-				dirJSON = []byte(`[]`)
-			}
-			notasJSON := p.Notas
-			if len(notasJSON) == 0 {
-				notasJSON = []byte(`{}`)
-			}
-			var codPtr *string
-			if p.Codigo != nil && strings.TrimSpace(*p.Codigo) != "" {
-				s := strings.TrimSpace(*p.Codigo)
-				codPtr = &s
-			}
-			var frecPtr *string
-			if p.FrecuenciaVisita != nil {
-				s := strings.TrimSpace(*p.FrecuenciaVisita)
-				frecPtr = &s
-			}
-			tag, err := tx.Exec(ctx, `
-				UPDATE medico
-				SET codigo = COALESCE(NULLIF($1, ''), codigo),
-				    matricula = $2,
-				    especialidad_id = $3,
-				    es_particular = $4,
-				    clasificacion = $5,
-				    frecuencia_visita = COALESCE(NULLIF($6, ''), frecuencia_visita),
-				    direccion = $7,
-				    notas = $8,
-				    modificado_por = $9,
-				    ultima_modificacion = NOW()
-				WHERE persona_id = $10
-			`, codPtr, p.Matricula, p.EspecialidadID, p.EsParticular, p.Clasificacion, frecPtr, dirJSON, notasJSON, adminID, entidadID)
-			if err != nil {
+		} else {
+			if _, err := medicorepo.DarDeBajaEnTransaccion(ctx, tx, entidadID, adminID); err != nil {
 				return nil, err
-			}
-			if tag.RowsAffected() == 0 {
-				return nil, ErrNoEncontrado
-			}
-		} else if accion == "eliminar" {
-			nuevaMat, err := siguienteMatriculaEliminadoTx(ctx, tx)
-			if err != nil {
-				return nil, err
-			}
-			tag, err := tx.Exec(ctx, `
-				UPDATE medico
-				SET status = false,
-				    matricula = $2,
-				    modificado_por = $3,
-				    ultima_modificacion = NOW()
-				WHERE persona_id = $1 AND status = true
-			`, entidadID, nuevaMat, adminID)
-			if err != nil {
-				return nil, err
-			}
-			if tag.RowsAffected() == 0 {
-				return nil, fmt.Errorf("%w: el médico ya había sido eliminado", ErrNoEncontrado)
 			}
 		}
-
 	case "institucion":
+		vigente, propietario, activo, err := leerInstitucion(ctx, tx, entidadID, true)
+		if err := comprobarCartera(propietario, visitadorID, activo, err); err != nil {
+			return nil, err
+		}
 		if accion == "editar" {
-			var p models.InstitucionPayload
-			if err := json.Unmarshal(propuestos, &p); err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrDatosInvalidos, err)
-			}
-			dirJSON := p.Direccion
-			if len(dirJSON) == 0 {
-				dirJSON = []byte(`[]`)
-			}
-			tag, err := tx.Exec(ctx, `
-				UPDATE institucion
-				SET nombre = $1,
-				    razon_social = $2,
-				    nit = NULLIF($3, ''),
-				    tipo_contrato = $4,
-				    telefono = $5,
-				    correo = $6,
-				    ciudad_id = $7,
-				    es_particular = $8,
-				    clasificacion = $9,
-				    direccion = $10,
-				    modificado_por = $11,
-				    ultima_modificacion = NOW()
-				WHERE id = $12
-			`, p.Nombre, p.RazonSocial, p.NIT, p.TipoContrato, p.Telefono, p.Correo, p.CiudadID, p.EsParticular, p.Clasificacion, dirJSON, adminID, entidadID)
-			if err != nil {
+			if err := editarInstitucion(ctx, tx, entidadID, adminID, vigente, originales, propuestos); err != nil {
 				return nil, err
 			}
-			if tag.RowsAffected() == 0 {
-				return nil, ErrNoEncontrado
-			}
-		} else if accion == "eliminar" {
-			tag, err := tx.Exec(ctx, `
-				UPDATE institucion
-				SET status = false,
-				    modificado_por = $2,
-				    ultima_modificacion = NOW()
-				WHERE id = $1 AND COALESCE(status, true) = true
-			`, entidadID, adminID)
-			if err != nil {
+		} else {
+			if _, err := tx.Exec(ctx, `
+				UPDATE institucion SET status = false, modificado_por = $2, ultima_modificacion = NOW()
+				WHERE id = $1
+			`, entidadID, adminID); err != nil {
 				return nil, err
-			}
-			if tag.RowsAffected() == 0 {
-				return nil, fmt.Errorf("%w: la institución ya había sido eliminada", ErrNoEncontrado)
 			}
 		}
 	}
@@ -590,28 +502,4 @@ func (r *SolicitudRepository) Aprobar(ctx context.Context, id int, adminID *int,
 	}
 
 	return r.GetByID(ctx, id)
-}
-
-func siguienteMatriculaEliminadoTx(ctx context.Context, tx pgx.Tx) (string, error) {
-	rows, err := tx.Query(ctx, `SELECT matricula FROM medico WHERE matricula LIKE 'E-%'`)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	max := 0
-	for rows.Next() {
-		var m string
-		if err := rows.Scan(&m); err != nil {
-			return "", err
-		}
-		if sub := matriculaEliminadoRe.FindStringSubmatch(strings.TrimSpace(m)); sub != nil {
-			if n, err := strconv.Atoi(sub[1]); err == nil && n > max {
-				max = n
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("E-%04d", max+1), nil
 }

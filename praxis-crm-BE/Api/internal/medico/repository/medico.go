@@ -268,55 +268,68 @@ func (r *MedicoRepository) Update(ctx context.Context, userID *int, personaID in
 }
 
 func (r *MedicoRepository) Delete(ctx context.Context, userID *int, role string, personaID int) (string, error) {
-	// Trae el dueño actual para validar que el visitador solo elimine
-	// médicos de su propia cartera.
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+
 	var visitadorID *int
 	var activo bool
-	err := r.pool.QueryRow(ctx,
-		`SELECT visitador_id, status FROM medico WHERE persona_id = $1`, personaID,
+	err = tx.QueryRow(ctx,
+		`SELECT visitador_id, COALESCE(status, true) FROM medico WHERE persona_id = $1 FOR UPDATE`, personaID,
 	).Scan(&visitadorID, &activo)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("médico no encontrado")
 	}
-	if !activo {
-		return "", fmt.Errorf("médico ya eliminado")
+	if err != nil {
+		return "", err
 	}
-	if role == "visitador" {
-		if userID == nil || visitadorID == nil || *visitadorID != *userID {
-			return "", ErrSinPermiso
-		}
+	if !activo {
+		return "", ErrMedicoInactivo
+	}
+	if role == "visitador" && (userID == nil || visitadorID == nil || *visitadorID != *userID) {
+		return "", ErrSinPermiso
 	}
 
-	// Baja lógica: status=false y matrícula reciclada a E-0001, E-0002, ...
-	// Solo los eliminados llevan E-; la matrícula original se libera para
-	// poder reutilizarse en altas futuras (la columna es UNIQUE).
-	for intento := 0; intento < 5; intento++ {
-		nueva, err := r.siguienteMatriculaEliminado(ctx)
-		if err != nil {
-			return "", err
-		}
-		tag, err := r.pool.Exec(ctx,
-			`UPDATE medico SET status = false, matricula = $2, modificado_por = $3, ultima_modificacion = NOW()
-			 WHERE persona_id = $1 AND status = true`,
-			personaID, nueva, userID)
-		if err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
-				continue // carrera con otra baja: regenera el siguiente número
-			}
-			return "", err
-		}
-		if tag.RowsAffected() == 0 {
-			return "", fmt.Errorf("médico ya eliminado")
-		}
-		return nueva, nil
+	matricula, err := DarDeBajaEnTransaccion(ctx, tx, personaID, userID)
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("no se pudo generar la matrícula de baja, intente de nuevo")
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return matricula, nil
+}
+
+var ErrMedicoInactivo = errors.New("médico ya eliminado")
+
+// DarDeBajaEnTransaccion requiere que el llamador haya bloqueado la fila del médico.
+func DarDeBajaEnTransaccion(ctx context.Context, tx pgx.Tx, personaID int, userID *int) (string, error) {
+	// Las bajas directas y por solicitud comparten la numeración E-NNNN.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('medico.matricula_baja'))`); err != nil {
+		return "", err
+	}
+	matricula, err := siguienteMatriculaEliminado(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	tag, err := tx.Exec(ctx,
+		`UPDATE medico SET status = false, matricula = $2, modificado_por = $3, ultima_modificacion = NOW()
+		 WHERE persona_id = $1 AND COALESCE(status, true)`, personaID, matricula, userID)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrMedicoInactivo
+	}
+	return matricula, nil
 }
 
 // siguienteMatriculaEliminado calcula el próximo E-NNNN (E-0001, E-0002, ...)
 // a partir del máximo existente.
-func (r *MedicoRepository) siguienteMatriculaEliminado(ctx context.Context) (string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT matricula FROM medico WHERE matricula LIKE 'E-%'`)
+func siguienteMatriculaEliminado(ctx context.Context, tx pgx.Tx) (string, error) {
+	rows, err := tx.Query(ctx, `SELECT matricula FROM medico WHERE matricula LIKE 'E-%'`)
 	if err != nil {
 		return "", err
 	}

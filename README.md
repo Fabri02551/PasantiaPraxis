@@ -46,6 +46,15 @@ Hay **un solo archivo**: `.env` en la raíz del repo. No hay `.env` dentro de
 - Variables: `POSTGRES_*`, `DATABASE_URL`, `API_PORT`, `APP_ENV`, `JWT_*`,
   `ETL_*`, `VITE_*` (documentadas en `.env.example`).
 
+## Publicación de Android
+
+Los pushes a `Dev` y `main` compilan el APK. Para publicar, despliega primero
+la API y su esquema en producción. Luego ejecuta manualmente el workflow
+**Build, OTA Update (Capgo) y APK Release** desde la rama desplegada. El workflow
+verifica `/api/ready/solicitudes-cartera` antes de publicar en Capgo y GitHub
+Releases. Usa `CRM_PRODUCTION_URL` en las variables de GitHub Actions si cambia
+el dominio de producción.
+
 ## Estructura
 
 ```

@@ -232,6 +232,9 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
   const pacientesBoletas = filasBoletas.reduce((acc, r) => acc + r.metrica.pacientes, 0)
   const mesLabel = etiquetaMesCorta(mesPerf)
   const sinDatos = !loading && !snapshot
+  const ventasNoDisponibles = !loading && (!snapshot || snapshot.ventasEstado === 'error')
+  const estadoVentas = loading ? 'Cargando…' : ventasNoDisponibles ? 'Ventas no disponibles' : null
+  const mensajeVentas = estadoVentas && <p className="chart-empty">{estadoVentas}</p>
 
   const selectMes = (
     <label className="graf-month">
@@ -249,7 +252,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <h2 className="graf-title">Analítica Avanzada de Visitas</h2>
           <p className="graf-sub">Visualiza el rendimiento de la operación técnica, volumen mensual e indicadores de cumplimiento.</p>
         </div>
-        <span className="graf-live"><i /> Datos CRM + Microservicio de Ventas · {loading ? 'cargando' : 'actualizado'}</span>
+        <span className="graf-live" role="status"><i /> {estadoVentas ?? 'Datos CRM y ventas actualizados'}</span>
       </div>
 
       {sinDatos && (
@@ -303,9 +306,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
               <p className="graf-card-sub">Ítems facturados e ingresos registrados en el microservicio de ventas · últimos 6 meses.</p>
             </div>
           </div>
-          {loading ? (
-            <p className="chart-empty">Cargando…</p>
-          ) : (
+          {mensajeVentas || (
             <ComboChart
               labels={papeletasIngresos.labels}
               bars={{ name: 'Ítems vendidos', color: '#0e9a9e', values: papeletasIngresos.papeletas }}
@@ -381,11 +382,11 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <div className="graf-topcard">
             <div className="graf-topcard-head">
               <span>Médico con más ingresos</span>
-              <strong className="graf-topcard-figure">{topIngreso ? formatMoney(topIngreso.metrica.ingresos) : '—'}</strong>
+              <strong className="graf-topcard-figure">{!estadoVentas && topIngreso ? formatMoney(topIngreso.metrica.ingresos) : '—'}</strong>
             </div>
-            <h3>{topIngreso?.nombre ?? 'Sin datos en el período'}</h3>
-            <p>{topIngreso ? `${topIngreso.especialidad} · ${topIngreso.institucion}` : 'Ajusta los filtros o el mes.'}</p>
-            {topIngreso && <span className="graf-topcard-meta">{detalleMedico(topIngreso)} · {formatEntero(topIngreso.metrica.pacientes)} pacientes</span>}
+            <h3>{estadoVentas ?? topIngreso?.nombre ?? 'Sin datos en el período'}</h3>
+            {!estadoVentas && <p>{topIngreso ? `${topIngreso.especialidad} · ${topIngreso.institucion}` : 'Ajusta los filtros o el mes.'}</p>}
+            {!estadoVentas && topIngreso && <span className="graf-topcard-meta">{detalleMedico(topIngreso)} · {formatEntero(topIngreso.metrica.pacientes)} pacientes</span>}
           </div>
           <div className="graf-topcard">
             <div className="graf-topcard-head">
@@ -394,7 +395,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
             </div>
             <h3>{topVisitas?.nombre ?? 'Sin datos en el período'}</h3>
             <p>{topVisitas ? `${topVisitas.especialidad} · ${topVisitas.institucion}` : 'Ajusta los filtros o el mes.'}</p>
-            {topVisitas && (
+            {!estadoVentas && topVisitas && (
               <span className="graf-topcard-meta">
                 {formatMoney(topVisitas.metrica.ingresos)} · {formatEntero(topVisitas.metrica.papeletas)} ítems vendidos · {formatEntero(topVisitas.metrica.ventas)} ventas · {formatEntero(topVisitas.metrica.pacientes)} pacientes
               </span>
@@ -406,9 +407,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <section className="graf-card">
             <h3 className="graf-card-title">Ingresos por Médico</h3>
             <p className="graf-card-sub">Médicos con mayor ingreso · {mesLabel}.</p>
-            {loading ? (
-              <p className="chart-empty">Cargando…</p>
-            ) : (
+            {mensajeVentas || (
               <ColumnChart
                 data={filasIngresos.map((r) => ({ label: corto(r.nombre, 12), value: r.metrica.ingresos }))}
                 colors={CHART_COLORS}
@@ -419,8 +418,8 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           </section>
 
           <section className="graf-card">
-            <h3 className="graf-card-title">Visitas y Ventas por Médico</h3>
-            <p className="graf-card-sub">Actividad comercial de los médicos más visitados · {mesLabel}.</p>
+            <h3 className="graf-card-title">{ventasNoDisponibles ? 'Visitas por Médico' : 'Visitas y Ventas por Médico'}</h3>
+            <p className="graf-card-sub">{ventasNoDisponibles ? 'Visitas registradas en el CRM' : 'Actividad comercial de los médicos más visitados'} · {mesLabel}.</p>
             {loading ? (
               <p className="chart-empty">Cargando…</p>
             ) : (
@@ -428,7 +427,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
                 labels={filasActividad.map((r) => corto(r.nombre, 12))}
                 series={[
                   { name: 'Visitas', color: '#0e9a9e', values: filasActividad.map((r) => r.metrica.visitas) },
-                  { name: 'Ventas', color: '#f59e0b', values: filasActividad.map((r) => r.metrica.ventas) },
+                  ...(ventasNoDisponibles ? [] : [{ name: 'Ventas', color: '#f59e0b', values: filasActividad.map((r) => r.metrica.ventas) }]),
                 ]}
                 height={230}
               />
@@ -438,9 +437,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <section className="graf-card">
             <h3 className="graf-card-title">Ingresos de {medicoSeleccionado ? corto(medicoSeleccionado.nombre, 24) : 'un médico'} · {mesLabel}</h3>
             <p className="graf-card-sub">Evolución semanal del ingreso registrado.</p>
-            {loading ? (
-              <p className="chart-empty">Cargando…</p>
-            ) : (
+            {mensajeVentas || (
               <ColumnChart
                 data={(metricaSeleccionada?.porSemana ?? []).map((p) => ({ label: p.label, value: p.ingresos }))}
                 color="#0e9a9e"
@@ -453,16 +450,14 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <section className="graf-card">
             <h3 className="graf-card-title">Cantidad de Ítems Vendidos por Médico</h3>
             <p className="graf-card-sub">Ítems vendidos por los médicos con mayor volumen · {mesLabel}.</p>
-            {loading ? (
-              <p className="chart-empty">Cargando…</p>
-            ) : (
+            {mensajeVentas || (
               <ColumnChart
                 data={filasBoletas.map((r) => ({ label: corto(r.nombre, 12), value: r.metrica.papeletas }))}
                 colors={CHART_COLORS}
                 height={220}
               />
             )}
-            <p className="graf-note">Pacientes enviados: {formatEntero(pacientesBoletas)} · Ventas: {formatEntero(filasBoletas.reduce((acc, r) => acc + r.metrica.ventas, 0))}</p>
+            {!estadoVentas && <p className="graf-note">Pacientes enviados: {formatEntero(pacientesBoletas)} · Ventas: {formatEntero(filasBoletas.reduce((acc, r) => acc + r.metrica.ventas, 0))}</p>}
           </section>
         </div>
       </section>
@@ -479,7 +474,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
           <section className="graf-card">
             <h3 className="graf-card-title">Top Exámenes de Laboratorio</h3>
             <p className="graf-card-sub">Estudios más solicitados · últimos 6 meses.</p>
-            <HorizontalBars
+            {mensajeVentas || <HorizontalBars
               data={examenes.map((e) => ({
                 label: e.nombre,
                 value: e.unidades,
@@ -488,13 +483,13 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
               colores={CHART_COLORS}
               formatValue={(n) => formatEntero(n)}
               empty="Sin estudios registrados"
-            />
+            />}
           </section>
 
           <section className="graf-card">
             <h3 className="graf-card-title">Top Laboratorio por Médico</h3>
             <p className="graf-card-sub">Examen más solicitado por cada médico · {mesLabel}.</p>
-            <HorizontalBars
+            {mensajeVentas || <HorizontalBars
               data={laboratorioPorMedico.map((r) => ({
                 label: r.medico,
                 value: r.unidades,
@@ -503,13 +498,13 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
               colores={CHART_COLORS}
               formatValue={(n) => formatEntero(n)}
               empty="Sin estudios registrados en el período"
-            />
+            />}
           </section>
 
           <section className="graf-card">
             <h3 className="graf-card-title">Top Médico por Visitador</h3>
             <p className="graf-card-sub">Médico con más ventas por cada visitador · {mesLabel}.</p>
-            <HorizontalBars
+            {mensajeVentas || <HorizontalBars
               data={medicoPorVisitador.map((r) => ({
                 label: r.visitador,
                 value: r.ventas,
@@ -518,7 +513,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
               colores={CHART_COLORS}
               formatValue={(n) => `${formatEntero(n)} ventas`}
               empty="Sin ventas registradas en el período"
-            />
+            />}
           </section>
 
           <section className="graf-card">
@@ -528,13 +523,13 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
                 <p className="graf-card-sub">Ranking de médicos por ventas del visitador seleccionado · {mesLabel}.</p>
               </div>
             </div>
-            <select className="graf-select graf-select--full" value={visitadorTop} onChange={(e) => setVisitadorTop(e.target.value)} aria-label="Visitador del ranking">
+            <select className="graf-select graf-select--full" value={visitadorTop} onChange={(e) => setVisitadorTop(e.target.value)} aria-label="Visitador del ranking" disabled={!!estadoVentas}>
               <option value="all">Todos los visitadores</option>
               {visitadores.map((v) => (
                 <option key={v.persona_id} value={String(v.persona_id)}>{nombreVisitador(v)}</option>
               ))}
             </select>
-            <HorizontalBars
+            {mensajeVentas || <HorizontalBars
               data={rankingPorVisitador.map((r) => ({
                 label: r.nombre,
                 value: r.valor,
@@ -543,7 +538,7 @@ export const GraficosView: React.FC<Props> = ({ currentView, onNavigate, onLogou
               colores={CHART_COLORS}
               formatValue={(n) => `${formatEntero(n)} ventas`}
               empty="Sin ventas registradas en el período"
-            />
+            />}
           </section>
         </div>
       </section>
