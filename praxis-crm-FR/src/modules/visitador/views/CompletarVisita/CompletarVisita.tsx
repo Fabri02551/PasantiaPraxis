@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { SidebarMenu } from '../../components/SidebarMenu/SidebarMenu'
 import { medicoService } from '../../../core/services/medico.service'
 import { institucionService } from '../../../core/services/institucion.service'
@@ -58,6 +58,12 @@ type LabRow = {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+const signatureInk = '#1b2a4e'
+
+function fillSignatureBackground(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+}
 
 export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, onLogout, visita }) => {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -65,8 +71,11 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
   const [exigencias, setExigencias] = useState('')
   const [satisfaccion, setSatisfaccion] = useState('')
   const [hasSignature, setHasSignature] = useState(false)
-  const [isDrawing, setIsDrawing] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const signatureDialogRef = useRef<HTMLDialogElement>(null)
+  const activeStroke = useRef<{ pointerId: number; x: number; y: number } | null>(null)
+  // null: lienzo vacío. undefined: hay tinta en el lienzo actual pendiente de copiar al redimensionar.
+  const signatureSnapshot = useRef<HTMLCanvasElement | null | undefined>(null)
 
   const [visitData, setVisitData] = useState<VisitaBE | null>(null)
   const [destino, setDestino] = useState({ nombre: visita?.company ?? '', tipo: 'Médico', esParticular: false, ciudadId: null as number | null, faltante: '' })
@@ -96,21 +105,52 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
   // ventana. Se relee cada vez que se abre una visita.
   const ubicacionGuardada = useMemo(() => storage.getUbicacion(), [videoId])
 
-  useEffect(() => {
+  const signatureVisitId = visita?.id
+
+  useLayoutEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const rect = canvas.getBoundingClientRect()
-    const dpr = window.devicePixelRatio || 1
-    canvas.width = rect.width * dpr
-    canvas.height = rect.height * dpr
-    ctx.scale(dpr, dpr)
-    ctx.strokeStyle = '#1B2A4E'
-    ctx.lineWidth = 1.8
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-  }, [])
+
+    signatureDialogRef.current?.close()
+    signatureSnapshot.current = null
+    activeStroke.current = null
+    fillSignatureBackground(ctx)
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect()
+      const dpr = window.devicePixelRatio || 1
+      const width = Math.round(rect.width * dpr)
+      const height = Math.round(rect.height * dpr)
+      if (!width || !height || (canvas.width === width && canvas.height === height)) return
+
+      if (signatureSnapshot.current === undefined) {
+        const copy = document.createElement('canvas')
+        copy.width = canvas.width
+        copy.height = canvas.height
+        copy.getContext('2d')?.drawImage(canvas, 0, 0)
+        signatureSnapshot.current = copy
+      }
+
+      canvas.width = width
+      canvas.height = height
+      activeStroke.current = null
+      fillSignatureBackground(ctx)
+      const copy = signatureSnapshot.current
+      if (copy) {
+        const scale = Math.min(width / copy.width, height / copy.height)
+        const copyWidth = copy.width * scale
+        const copyHeight = copy.height * scale
+        ctx.drawImage(copy, (width - copyWidth) / 2, (height - copyHeight) / 2, copyWidth, copyHeight)
+      }
+    }
+
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [signatureVisitId, videoId])
 
   useEffect(() => {
     let muerto = false
@@ -310,7 +350,7 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     return () => {
       muerto = true
     }
-  }, [videoId, limpiarGps, pedirGps])
+  }, [videoId, signatureVisitId, limpiarGps, pedirGps])
 
   const filtereds = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
@@ -392,48 +432,52 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     }
   }
 
-  const getPos = (e: React.MouseEvent | React.TouchEvent) => {
-    const canvas = canvasRef.current!
+  const drawSignature = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = e.currentTarget
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
     const rect = canvas.getBoundingClientRect()
-    if ('touches' in e) {
-      return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top }
-    }
-    return { x: (e as React.MouseEvent).clientX - rect.left, y: (e as React.MouseEvent).clientY - rect.top }
-  }
+    const scaleX = canvas.width / rect.width
+    const scaleY = canvas.height / rect.height
+    const x = (e.clientX - rect.left) * scaleX
+    const y = (e.clientY - rect.top) * scaleY
+    const previous = activeStroke.current
 
-  const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
-    e.preventDefault()
-    const ctx = canvasRef.current?.getContext('2d')
-    if (!ctx) return
-    const { x, y } = getPos(e)
     ctx.beginPath()
-    ctx.moveTo(x, y)
-    setIsDrawing(true)
+    if (previous) {
+      ctx.strokeStyle = signatureInk
+      ctx.lineWidth = 2 * scaleX
+      ctx.lineCap = 'round'
+      ctx.moveTo(previous.x, previous.y)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = signatureInk
+      ctx.arc(x, y, scaleX, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+    activeStroke.current = { pointerId: e.pointerId, x, y }
+    signatureSnapshot.current = undefined
   }
 
-  const draw = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isDrawing) return
-    e.preventDefault()
-    const ctx = canvasRef.current?.getContext('2d')
-    if (!ctx) return
-    const { x, y } = getPos(e)
-    ctx.lineTo(x, y)
-    ctx.stroke()
+  const startDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 || activeStroke.current) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drawSignature(e)
     setHasSignature(true)
   }
 
-  const stopDrawing = () => {
-    if (!isDrawing) return
-    canvasRef.current?.getContext('2d')?.closePath()
-    setIsDrawing(false)
+  const stopDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activeStroke.current?.pointerId === e.pointerId) activeStroke.current = null
   }
 
   const clearSignature = () => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const rect = canvas.getBoundingClientRect()
-    ctx.clearRect(0, 0, rect.width, rect.height)
+    fillSignatureBackground(ctx)
+    activeStroke.current = null
+    signatureSnapshot.current = null
     setHasSignature(false)
   }
 
@@ -484,7 +528,7 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
     setGuardandoVisita(true)
     setMsg('')
 
-    const firma = exportarFirmaCompacta(canvasRef.current)
+    const firma = exportarFirmaCompacta(signatureSnapshot.current ?? canvasRef.current)
     const obs =
       observaciones.trim() || exigencias.trim()
         ? { observaciones: observaciones.trim(), exigencias: exigencias.trim() }
@@ -868,23 +912,28 @@ export const CompletarVisitaView: React.FC<Props> = ({ onNavigate, currentView, 
           </div>
 
           <div className="form-group">
-            <label className="form-label">Firma Digital del Cliente</label>
-            <div className="signature-wrapper">
-              <canvas
-                ref={canvasRef}
-                className="signature-canvas"
-                onMouseDown={startDrawing}
-                onMouseMove={draw}
-                onMouseUp={stopDrawing}
-                onMouseLeave={stopDrawing}
-                onTouchStart={startDrawing}
-                onTouchMove={draw}
-                onTouchEnd={stopDrawing}
-              />
-              {!hasSignature && <span className="signature-placeholder">Firmar aquí</span>}
-              {hasSignature && <button type="button" className="signature-clear" onClick={clearSignature}>Limpiar</button>}
-              <div className="signature-line" />
-            </div>
+            <dialog ref={signatureDialogRef} className="completar-signature" aria-labelledby="completar-signature-title">
+              <div className="completar-signature-header">
+                <span id="completar-signature-title" className="form-label">Firma Digital del Cliente</span>
+                <button type="button" className="completar-signature-expand" aria-haspopup="dialog" onClick={() => signatureDialogRef.current?.showModal()}>Pantalla completa</button>
+                <button type="button" className="completar-signature-done" onClick={() => signatureDialogRef.current?.close()}>Volver al formulario</button>
+                <button type="button" onClick={clearSignature} disabled={!hasSignature}>Limpiar</button>
+              </div>
+              <div className="completar-signature-area">
+                <canvas
+                  ref={canvasRef}
+                  aria-label="Área de firma"
+                  onPointerDown={startDrawing}
+                  onPointerMove={(e) => {
+                    if (activeStroke.current?.pointerId === e.pointerId) drawSignature(e)
+                  }}
+                  onPointerUp={stopDrawing}
+                  onPointerCancel={stopDrawing}
+                  onLostPointerCapture={stopDrawing}
+                />
+                {!hasSignature && <span className="completar-signature-guide" aria-hidden="true">Firmar aquí</span>}
+              </div>
+            </dialog>
           </div>
 
           {yaRealizada && <p style={{ fontSize: 13, color: '#0e502e', fontWeight: 600 }}>Esta visita ya fue registrada como realizada.</p>}
