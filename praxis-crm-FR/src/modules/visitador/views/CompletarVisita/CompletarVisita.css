@@ -26,10 +26,74 @@
 .form-textarea::placeholder { color: #a0aec0; }
 .form-textarea:focus { border-color: #1b2a4e; box-shadow: 0 0 0 3px rgba(27,42,78,0.08); }
 
-.signature-wrapper { position: relative; border: 1px solid #e2e6ed; border-radius: 10px; background: #fcfcfd; height: 140px; overflow: hidden; display: grid; place-items: center; }
-.signature-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; z-index: 2; }
-.signature-placeholder { font-size: 12px; color: #8a9ab5; z-index: 1; pointer-events: none; margin-top: 18px; }
-.signature-line { position: absolute; left: 14%; right: 14%; top: 56%; height: 1px; background: #cbd5e1; z-index: 1; pointer-events: none; }
-.signature-clear { position: absolute; top: 8px; right: 8px; z-index: 3; background: #fff; border: 1px solid #e2e6ed; color: #1b2a4e; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.completar-signature {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: #1b2a4e;
+  color-scheme: only light;
+}
+
+.completar-signature[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+
+html:has(.completar-signature[open]) { overflow: hidden; }
+
+.completar-signature-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.completar-signature-header .form-label { margin: 0; margin-inline-end: auto; }
+.completar-signature-header button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1b2a4e;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.completar-signature-header button:disabled { color: #59677d; cursor: default; }
+.completar-signature[open] .completar-signature-expand,
+.completar-signature:not([open]) .completar-signature-done { display: none; }
+
+.completar-signature-area {
+  position: relative;
+  height: 140px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  forced-color-adjust: none;
+}
+.completar-signature[open] .completar-signature-area { flex: 1; min-height: 0; }
+.completar-signature-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.completar-signature-guide {
+  position: absolute;
+  top: 56%;
+  inset-inline: 14%;
+  border-top: 1px solid #cbd5e1;
+  color: #55647c;
+  text-align: center;
+  font-size: 12px;
+  pointer-events: none;
+}
 .btn-submit { height: 46px; background: #f9b233; color: #fff; border: none; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; }
 .btn-submit:hover { background: #f0a820; }

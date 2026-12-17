@@ -130,7 +130,7 @@ export const VisitasAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
 
       <div className="via-summary">
         <div><span>Visitas encontradas</span><strong>{formatEntero(filas.length)}</strong></div>
-        <div><span>Boletas</span><strong>{formatEntero(totales.boletas)}</strong></div>
+        <div><span>Cantidad de ítems vendidos</span><strong>{formatEntero(totales.boletas)}</strong></div>
         <div><span>Ventas</span><strong>{formatEntero(totales.ventas)}</strong></div>
         <div><span>Pacientes enviados</span><strong>{formatEntero(totales.pacientes)}</strong></div>
         <div><span>Ingresos</span><strong>{formatMoney(totales.ingresos)}</strong></div>
@@ -168,7 +168,7 @@ export const VisitasAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
                 <th>Fecha</th>
                 <th>Visitador</th>
                 <th>Médico / institución</th>
-                <th>Boletas</th>
+                <th>Cantidad de ítems vendidos</th>
                 <th>Ventas</th>
                 <th>Pacientes</th>
                 <th>Ingresos</th>

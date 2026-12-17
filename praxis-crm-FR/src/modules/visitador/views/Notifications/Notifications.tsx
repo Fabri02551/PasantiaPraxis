@@ -109,8 +109,9 @@ export const NotificationsView: React.FC<Props> = ({ onNavigate, currentView, on
                 onClick={() => {
                   setVistasEnSesion((prev) => [...prev, n.id])
                   if (n.visitaId != null) abrirVisita(n.visitaId)
+                  else if (n.solicitudId != null) onNavigate('cartera')
                 }}
-                style={n.visitaId != null ? { cursor: 'pointer' } : undefined}
+                style={n.visitaId != null || n.solicitudId != null ? { cursor: 'pointer' } : undefined}
               >
                 <Icon variant={n.variant} />
                 <div className="notif-text">

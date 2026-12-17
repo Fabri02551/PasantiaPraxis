@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"gitlab.com/labpraxis/praxis-crm-be/api/internal/core/middleware"
 	"gitlab.com/labpraxis/praxis-crm-be/api/internal/core/pkg/response"
 	"gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/models"
 	"gitlab.com/labpraxis/praxis-crm-be/api/internal/persona/services"
@@ -67,6 +68,16 @@ func (h *PersonaHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "id inválido")
 		return
+	}
+
+	// El visitador solo puede actualizar su propia ficha de persona (Mi Perfil);
+	// para médicos de su cartera debe enviar solicitud a /api/solicitudes-cartera.
+	if middleware.UserRole(r.Context()) == "visitador" {
+		yo := middleware.UserPersonaID(r.Context())
+		if yo == nil || *yo != id {
+			response.Error(w, http.StatusForbidden, "para modificar un médico debes enviar una solicitud al administrador")
+			return
+		}
 	}
 
 	var req models.UpdatePersonaRequest

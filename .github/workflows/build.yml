@@ -1,12 +1,14 @@
-# En cada push sube el bundle web a Capgo (OTA) y genera el APK para GitHub Releases.
+# Los pushes verifican la compilación. La publicación se inicia después de desplegar la API.
 name: Build, OTA Update (Capgo) y APK Release
 
 on:
   push:
     branches: [Dev, main]
+  workflow_dispatch:
 
 jobs:
   capgo-and-release:
+    if: github.ref == 'refs/heads/Dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -29,17 +31,6 @@ jobs:
       - name: Build web (modo android)
         working-directory: praxis-crm-FR
         run: npm run build:android
-
-      # 2. Subida OTA a Capgo
-      - name: Subir bundle a Capgo
-        working-directory: praxis-crm-FR
-        run: >
-          npx @capgo/cli@latest bundle upload com.laboratoriopraxis.crm
-          --path ./dist
-          --channel production
-          --auto-bump
-        env:
-          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
 
       # 3. Sincronizar bundle web compilado dentro del proyecto nativo Android
       - name: Capacitor Sync Android
@@ -93,8 +84,30 @@ jobs:
             echo "apk=praxis-crm-FR/android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Verificar la API de producción
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CRM_PRODUCTION_URL: ${{ vars.CRM_PRODUCTION_URL || 'https://crm.laboratoriopraxis.com' }}
+        run: |
+          set -o pipefail
+          curl --fail --silent --show-error --max-time 15 \
+            "${CRM_PRODUCTION_URL%/}/api/ready/solicitudes-cartera" |
+            jq --exit-status '.solicitudes_cartera == "lista"'
+
+      - name: Subir bundle a Capgo
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: praxis-crm-FR
+        run: >
+          npx @capgo/cli@latest bundle upload com.laboratoriopraxis.crm
+          --path ./dist
+          --channel production
+          --auto-bump
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+
       # 8. Crear el Release en GitHub y adjuntar el APK
       - name: Publicar en GitHub Releases
+        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.vars.outputs.tag }}

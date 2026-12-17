@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { storage } from '../../core/lib/storage'
+import {
+  SOLICITUDES_UPDATED_EVENT,
+  solicitudService,
+  type SolicitudCarteraBE,
+} from '../../core/services/solicitud.service'
 import { useMisVisitas, type VisitaResuelta } from './useMisVisitas'
 
 export type NotifVariant = 'info' | 'clock' | 'alert'
@@ -14,6 +19,8 @@ export type Notificacion = {
   variant: NotifVariant
   /** Visita relacionada, para poder navegar a completarla. */
   visitaId?: number
+  /** Solicitud de cartera relacionada, si proviene del flujo de aprobación. */
+  solicitudId?: number
   /** Orden interno: menor va primero. */
   peso: number
 }
@@ -21,13 +28,6 @@ export type Notificacion = {
 const pad = (n: number) => String(n).padStart(2, '0')
 const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-/**
- * Momento en ms de la visita.
- *
- * Una visita sin hora se trata como el final de su día: si se tomara como
- * medianoche, cualquier visita de hoy sin hora sería "pasada" desde las 00:00
- * y el visitador abriría la bandeja con alertas falsas.
- */
 function instante(v: VisitaResuelta): number | null {
   if (!v.fecha) return null
   const [a, m, d] = v.fecha.split('-').map(Number)
@@ -36,7 +36,6 @@ function instante(v: VisitaResuelta): number | null {
   return new Date(a, m - 1, d, hh || 0, mm || 0).getTime()
 }
 
-/** "10:30", "ayer 16:00" o "03/10 09:00" según qué tan lejos esté. */
 function etiquetaTiempo(ts: number, ahora: Date): string {
   const d = new Date(ts)
   const hora = `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -50,7 +49,6 @@ function etiquetaTiempo(ts: number, ahora: Date): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${hora}`
 }
 
-/** "hace 20 min" / "hace 3 h" / "hace 2 d", para lo que ya venció. */
 function cuantoDesde(ts: number, ahora: number): string {
   const min = Math.max(0, Math.round((ahora - ts) / 60000))
   if (min < 1) return 'hace instantes'
@@ -60,7 +58,6 @@ function cuantoDesde(ts: number, ahora: number): string {
   return `hace ${Math.round(horas / 24)} d`
 }
 
-/** "en 45 min" / "en 3 h", para lo que todavía no llega. */
 function cuantoHasta(ts: number, ahora: number): string {
   const min = Math.max(0, Math.round((ts - ahora) / 60000))
   if (min < 1) return 'ahora'
@@ -70,7 +67,6 @@ function cuantoHasta(ts: number, ahora: number): string {
   return `en ${Math.round(horas / 24)} d`
 }
 
-/** Instante más cercano de una lista, para fechar avisos groups. */
 function masPronto(visitas: VisitaResuelta[]): number | null {
   const ts = visitas.map(instante).filter((x): x is number => x !== null)
   return ts.length > 0 ? Math.min(...ts) : null
@@ -87,30 +83,89 @@ function diaRelativo(fecha: string | null, ahora: Date): string {
 
 /**
  * Bandeja de notificaciones del visitador.
- *
- * No hay tabla de notificaciones: todo se deriva de las visitas del visitador
- * (`useMisVisitas`) comparadas contra la hora actual, así que una visita que
- * se pasó a las 10:15 avisa a las 10:16 sin que nadie escriba nada.
- *
- * Prioridades: primero lo que ya se perdió (rojo), después lo que viene
- * (ámbar) y al final el resumen del día.
+ * Combina:
+ * 1) Respuestas y estado de solicitudes de edición/eliminación de cartera (`solicitud_cartera`).
+ * 2) Recordatorios automáticos de ruta y visitas pendientes (`useMisVisitas`).
  */
 export function useNotificaciones() {
   const { visitas, porVisitar, loading, cargar } = useMisVisitas()
+  const [solicitudes, setSolicitudes] = useState<SolicitudCarteraBE[]>([])
   const [vistas, setVistas] = useState<string[]>(() => storage.getNotificacionesVistas())
   const [ahora, setAhora] = useState(() => Date.now())
 
-  // El reloj solo importa para decidir qué está vencido. Minuto a minuto
-  // alcanza y evita recargar la lista de visitas.
-  useEffect(() => {
-    const t = setInterval(() => setAhora(Date.now()), 60000)
-    return () => clearInterval(t)
+  const cargarSolicitudes = useCallback(async () => {
+    try {
+      const list = await solicitudService.mias()
+      if (Array.isArray(list)) setSolicitudes(list)
+    } catch {
+      /* sin conexión o sin sesión activa: mantiene recordatorios locales */
+    }
   }, [])
+
+  useEffect(() => {
+    cargarSolicitudes()
+    const t = setInterval(() => {
+      setAhora(Date.now())
+      cargarSolicitudes()
+    }, 45000)
+    const onFocus = () => cargarSolicitudes()
+    window.addEventListener('focus', onFocus)
+    window.addEventListener(SOLICITUDES_UPDATED_EVENT, cargarSolicitudes)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener(SOLICITUDES_UPDATED_EVENT, cargarSolicitudes)
+    }
+  }, [cargarSolicitudes])
 
   const lista = useMemo(() => {
     const ahoraDate = new Date(ahora)
     const out: Notificacion[] = []
 
+    // 1. Notificaciones de solicitudes de cartera (resueltas primero, luego en revisión)
+    for (const s of solicitudes) {
+      const accionTxt = s.accion === 'editar' ? 'edición' : 'eliminación'
+      const refTs = new Date(s.resolved_at || s.created_at).getTime()
+      const tsSeguro = Number.isFinite(refTs) ? refTs : ahora
+
+      if (s.estado === 'aprobada') {
+        out.push({
+          id: `sol:${s.id}:aprobada`,
+          title: '✓ Solicitud de cartera aprobada',
+          desc: `Administración aprobó la ${accionTxt} de ${s.entidad_nombre}.${
+            s.comentario_admin ? ` Nota: "${s.comentario_admin}"` : ''
+          }`,
+          time: cuantoDesde(tsSeguro, ahora),
+          variant: 'info',
+          solicitudId: s.id,
+          peso: s.leido_visitador ? 500 : -2000,
+        })
+      } else if (s.estado === 'rechazada') {
+        out.push({
+          id: `sol:${s.id}:rechazada`,
+          title: '✗ Solicitud de cartera rechazada',
+          desc: `Administración rechazó la ${accionTxt} de ${s.entidad_nombre}.${
+            s.comentario_admin ? ` Motivo: "${s.comentario_admin}"` : ' El registro se mantiene sin cambios.'
+          }`,
+          time: cuantoDesde(tsSeguro, ahora),
+          variant: 'alert',
+          solicitudId: s.id,
+          peso: s.leido_visitador ? 400 : -2500,
+        })
+      } else {
+        out.push({
+          id: `sol:${s.id}:pendiente`,
+          title: 'Solicitud en revisión',
+          desc: `Tu solicitud de ${accionTxt} para ${s.entidad_nombre} está pendiente de aprobación por el administrador.`,
+          time: cuantoDesde(tsSeguro, ahora),
+          variant: 'clock',
+          solicitudId: s.id,
+          peso: 800,
+        })
+      }
+    }
+
+    // 2. Recordatorios de visitas
     const pendientes = porVisitar
       .map((v) => ({ v, ts: instante(v) }))
       .filter((x): x is { v: VisitaResuelta; ts: number } => x.ts !== null)
@@ -119,7 +174,6 @@ export function useNotificaciones() {
     const vencidas = pendientes.filter((x) => x.ts < ahora)
     const futuras = pendientes.filter((x) => x.ts >= ahora)
 
-    // Lo que se pasó: la visita existe y la hora ya pasó sin registrarse.
     for (const { v, ts } of vencidas) {
       out.push({
         id: `pasada:${v.id}`,
@@ -134,7 +188,6 @@ export function useNotificaciones() {
       })
     }
 
-    // La siguiente de la ruta: lo primero que va a hacer el visitador.
     const pro = futuras[0]
     if (pro) {
       out.push({
@@ -150,9 +203,6 @@ export function useNotificaciones() {
       })
     }
 
-    // Visitas huérfanas: apuntan a un médico/institución que ya no resuelve,
-    // así que no se pueden completar. Sin esto el visitador descubre el
-    // problema cuando ya está en la visita.
     const sinDestino = porVisitar.filter((v) => v.destino.id === 0)
     if (sinDestino.length > 0) {
       out.push({
@@ -168,7 +218,6 @@ export function useNotificaciones() {
       })
     }
 
-    // Sin pin el mapa no las puede encuadrar: la visita queda solo con texto.
     const sinPin = porVisitar.filter((v) => v.destino.id !== 0 && v.destino.coords === null)
     if (sinPin.length > 0) {
       out.push({
@@ -184,7 +233,6 @@ export function useNotificaciones() {
       })
     }
 
-    // Resumen del día.
     const hoy = dateKey(ahoraDate)
     const hoyPendientes = porVisitar.filter((v) => v.fecha === hoy)
     const realizadasHoy = visitas.filter((v) => v.registrada && v.fecha === hoy)
@@ -230,9 +278,17 @@ export function useNotificaciones() {
     }
 
     return out.sort((a, b) => a.peso - b.peso)
-  }, [porVisitar, visitas, ahora])
+  }, [porVisitar, visitas, solicitudes, ahora])
 
-  const noVistas = useMemo(() => lista.filter((n) => !vistas.includes(n.id)), [lista, vistas])
+  const solicitudesNoLeidas = useMemo(
+    () => solicitudes.filter((s) => s.estado !== 'pendiente' && !s.leido_visitador).length,
+    [solicitudes],
+  )
+
+  const noVistasLocales = useMemo(
+    () => lista.filter((n) => !n.solicitudId && !vistas.includes(n.id)),
+    [lista, vistas],
+  )
 
   const marcarTodasVistas = useCallback(() => {
     setVistas((prev) => {
@@ -240,25 +296,27 @@ export function useNotificaciones() {
       storage.setNotificacionesVistas(todas)
       return todas
     })
-  }, [lista])
+    if (solicitudes.some((s) => s.estado !== 'pendiente' && !s.leido_visitador)) {
+      setSolicitudes((prev) => prev.map((s) => ({ ...s, leido_visitador: true })))
+      solicitudService.marcarTodasLeidas().catch(() => undefined)
+    }
+  }, [lista, solicitudes])
 
   const alertas = useMemo(() => lista.filter((n) => n.variant === 'alert').length, [lista])
 
   return {
     notificaciones: lista,
     loading,
-    /** Las que todavía no se abrieron: es el número del punto rojo. */
-    nuevas: noVistas.length,
+    nuevas: noVistasLocales.length + solicitudesNoLeidas,
     alertas,
     marcarTodasVistas,
-    recargar: cargar,
+    recargar: () => {
+      cargar()
+      cargarSolicitudes()
+    },
   }
 }
-/**
- * Cuántas visitas pendientes ya vencieron. Es lo que enciende el punto rojo
- * del encabezado, y se exporta suelto para que las vistas que ya tienen la
- * lista de visitas no carguen la cartera otra vez solo por esto.
- */
+
 export function cuentaVencidas(visitas: VisitaResuelta[], ahora = Date.now()): number {
   return visitas.filter((v) => {
     if (v.registrada) return false

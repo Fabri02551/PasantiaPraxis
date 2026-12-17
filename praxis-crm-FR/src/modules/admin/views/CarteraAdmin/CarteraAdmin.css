@@ -585,3 +585,116 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   BANDEJA DE SOLICITUDES PENDIENTES DE CARTERA
+   ============================================================ */
+.ca-solicitudes-banner {
+  background: #fff;
+  border: 1px solid #fde3b0;
+  border-left: 4px solid #F9B233;
+  border-radius: 12px;
+  padding: 12px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ca-solicitudes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ca-solicitudes-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1B2A4E;
+}
+
+.ca-solicitudes-count {
+  background: #fef6e7;
+  color: #b77900;
+  border: 1px solid #fde3b0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ca-solicitudes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-solicitud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: #fcfdfe;
+  border: 1px solid #eef1f5;
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+
+.ca-solicitud-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ca-solicitud-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1B2A4E;
+}
+
+.ca-solicitud-sub {
+  font-size: 11.5px;
+  color: #6b7a99;
+}
+
+.ca-solicitud-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.ca-solicitud-tag--editar {
+  background: #fef6e7;
+  color: #b77900;
+}
+
+.ca-solicitud-tag--eliminar {
+  background: #fdecea;
+  color: #c81e1e;
+}
+
+.ca-solicitud-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: none;
+  background: #1B2A4E;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ca-solicitud-btn:hover {
+  background: #16213a;
+}

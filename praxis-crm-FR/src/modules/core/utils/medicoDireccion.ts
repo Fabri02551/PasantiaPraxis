@@ -54,9 +54,10 @@ const toUbicacion = (raw: unknown, index: number): UbicacionMedico => {
 }
 
 const tieneDatos = (o: Record<string, unknown>): boolean =>
-  typeof o.direccion === 'string' && o.direccion.trim() !== '' ||
-  typeof o.hospital === 'string' && o.hospital.trim() !== '' ||
-  typeof o.detalle === 'string' && o.detalle.trim() !== ''
+  (typeof o.direccion === 'string' && o.direccion.trim() !== '') ||
+  (typeof o.hospital === 'string' && o.hospital.trim() !== '') ||
+  (typeof o.detalle === 'string' && o.detalle.trim() !== '') ||
+  leerCoords(o.coords) !== null
 
 export const normalizeUbicaciones = (raw: unknown): UbicacionMedico[] => {
   if (raw === null || raw === undefined || raw === '') return []

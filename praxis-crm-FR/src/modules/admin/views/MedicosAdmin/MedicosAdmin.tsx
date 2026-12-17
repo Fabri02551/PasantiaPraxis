@@ -259,7 +259,7 @@ export const MedicosAdminView: React.FC<Props> = ({ currentView, onNavigate, onL
                     <td>
                       <div className="ma-activity">
                         <strong>{formatEntero(r.metrica.visitas)} visitas</strong>
-                        <span>{formatEntero(r.metrica.ventas)} ventas · {formatEntero(r.metrica.papeletas)} boletas</span>
+                        <span>{formatEntero(r.metrica.ventas)} ventas · {formatEntero(r.metrica.papeletas)} ítems vendidos</span>
                       </div>
                     </td>
                     <td className="ma-income">{formatMoney(r.metrica.ingresos)}</td>

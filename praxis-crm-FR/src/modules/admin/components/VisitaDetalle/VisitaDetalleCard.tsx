@@ -104,7 +104,7 @@ export const VisitaDetalleContenido: React.FC<Props> = ({ snapshot, visita }) =>
             {destino.subtitulo} · {visita.id_medico != null ? institucionDeMedico(medico) : valor(ubicacionTexto)}
           </p>
           <div className="vd-quick">
-            <div><span>Boletas</span><strong>{resumen.boletas}</strong></div>
+            <div><span>Cantidad de ítems vendidos</span><strong>{resumen.boletas}</strong></div>
             <div><span>Pacientes enviados</span><strong>{resumen.pacientes}</strong></div>
             <div><span>Ingresos</span><strong>{formatMoney(resumen.ingresos)}</strong></div>
           </div>
@@ -176,13 +176,13 @@ export const VisitaDetalleContenido: React.FC<Props> = ({ snapshot, visita }) =>
           <section className="vd-card">
             <h4>Resultado comercial</h4>
             <p className="vd-aside-sub">Solo esta visita · {fechaCorta(visita)}</p>
-            <div className="vd-result-row"><span>Boletas emitidas</span><strong>{resumen.boletas}</strong></div>
+            <div className="vd-result-row"><span>Cantidad de ítems vendidos</span><strong>{resumen.boletas}</strong></div>
             <div className="vd-result-row"><span>Ventas realizadas</span><strong>{resumen.ventas}</strong></div>
             <div className="vd-result-row"><span>Pacientes enviados</span><strong>{resumen.pacientes}</strong></div>
             <div className="vd-income">
               <span>Ingresos de esta visita</span>
               <strong>{formatMoney(resumen.ingresos)}</strong>
-              <small>{resumen.fuente === 'sales' ? 'Ventas del microservicio' : 'Estimación CRM'}</small>
+              <small>Ventas del microservicio</small>
             </div>
           </section>
 
